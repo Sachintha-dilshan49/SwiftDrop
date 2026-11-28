@@ -1,17 +1,20 @@
 # deploy/compose/docker-compose.prod.yml
-# Production override for AWS Lightsail (1 GB RAM, 40 GB SSD).
+# Production override for AWS Lightsail (2 GB RAM, 60 GB SSD).
 # Used together with the base docker-compose.yml:
 #   docker compose -f deploy/compose/docker-compose.yml \
 #                  -f deploy/compose/docker-compose.prod.yml \
+#                  --project-name swiftdrop \
 #                  up -d
 #
 # What this file changes from the base:
-#   - Removes mailpit (dev-only); notification-service uses real SMTP.
-#   - Removes ai-assistant (too much RAM for 1 GB VPS).
+#   - Removes mailpit entirely (dev-only); notification-service uses Gmail SMTP.
+#     No other service is affected — mailpit had no service-to-service dependencies.
+#   - Keeps ai-assistant: 2GB VPS has sufficient headroom with JVM tuning.
 #   - Caps JVM heap for every Java service (-Xmx) so the OS has headroom.
-#   - Locks restart policy to "always" for automatic recovery after reboot.
-#   - Removes internal debug port bindings (Postgres, Redis, RabbitMQ, MinIO console).
+#   - Locks restart policy to "always" for automatic recovery after VPS reboot.
+#   - Removes internal debug port bindings (Postgres, Redis, RabbitMQ mgmt, MinIO console).
 #   - Removes the Windows Hyper-V RABBITMQ_HOST_PORT workaround.
+#   - Points CORS, password reset, and tracking at https://swiftdrop.space.
 #   - Injects SMTP vars from environment (written by CI/CD from GitHub Secrets).
 
 services:
@@ -20,15 +23,16 @@ services:
 
   postgres:
     restart: always
-    ports: []                        # Remove 5433:5432 — not needed externally
+    ports: []                        # No external access — internal Docker network only
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
 
   rabbitmq:
     restart: always
     ports:
-      - "5672:5672"                  # Linux-safe; no RABBITMQ_HOST_PORT needed
-    # Remove management UI port in production
+      - "5672:5672"                  # AMQP — Linux VPS, no Hyper-V conflict
+      # Management UI intentionally omitted: access via SSH tunnel only
+      # ssh -L 15672:localhost:15672 ubuntu@<VPS_IP>
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
@@ -41,15 +45,17 @@ services:
     restart: always
     ports:
       - "9000:9000"                  # S3 API (required by dispatch-service)
-    # Remove 9001 console from public — access only via SSH tunnel:
-    #   ssh -L 9001:localhost:9001 ubuntu@<VPS_IP>
+      # MinIO console: access via SSH tunnel only
+      # ssh -L 9001:localhost:9001 ubuntu@<VPS_IP>
     environment:
       MINIO_ROOT_USER: ${MINIO_ACCESS_KEY}
       MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY}
-      MINIO_BROWSER: "off"           # Disable browser in prod; use mc CLI instead
+      MINIO_BROWSER: "off"           # Disable web console in prod
 
   mailpit:
-    # Fully removed in production — notification-service talks to real SMTP.
+    # Fully removed in production. Gmail SMTP replaces it.
+    # notification-service sends mail via SPRING_MAIL_* env vars set below.
+    # No other service depends on mailpit — this removal is safe and complete.
     deploy:
       replicas: 0
 
@@ -58,17 +64,17 @@ services:
   api-gateway:
     restart: always
     ports:
-      - "8080:8080"                  # Keep — nginx/caddy proxies to this
+      - "8080:8080"                  # Caddy proxies: swiftdrop.space/api/* → localhost:8080
     environment:
       JAVA_OPTS: "-Xmx180m -Xms64m -XX:+UseG1GC -XX:MaxGCPauseMillis=200"
-      GATEWAY_CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
+      GATEWAY_CORS_ALLOWED_ORIGINS: "https://swiftdrop.space,https://www.swiftdrop.space"
 
   auth-service:
     restart: always
     ports: []                        # Internal only in prod
     environment:
       JAVA_OPTS: "-Xmx160m -Xms48m -XX:+UseG1GC"
-      AUTH_PASSWORD_RESET_URL: ${AUTH_PASSWORD_RESET_URL}
+      AUTH_PASSWORD_RESET_URL: "https://swiftdrop.space/reset-password"
       AUTH_FROM_EMAIL: ${MAIL_FROM}
 
   pricing-service:
@@ -82,7 +88,7 @@ services:
     ports: []
     environment:
       JAVA_OPTS: "-Xmx160m -Xms48m -XX:+UseG1GC"
-      TRACKING_BASE_URL: ${TRACKING_BASE_URL}
+      TRACKING_BASE_URL: "https://swiftdrop.space/track/"
 
   dispatch-service:
     restart: always
@@ -101,24 +107,25 @@ services:
     ports: []
     environment:
       JAVA_OPTS: "-Xmx128m -Xms48m -XX:+UseG1GC"
-      # Real SMTP — values come from GitHub Secrets via CI/CD .env
-      SPRING_MAIL_HOST: ${MAIL_HOST}
-      SPRING_MAIL_PORT: ${MAIL_PORT}
+      # Gmail SMTP — completely replaces Mailpit with no other service changes.
+      # Values injected from GitHub Secrets via CI/CD.
+      SPRING_MAIL_HOST: smtp.gmail.com
+      SPRING_MAIL_PORT: "587"
       SPRING_MAIL_USERNAME: ${MAIL_USERNAME}
       SPRING_MAIL_PASSWORD: ${MAIL_PASSWORD}
       SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH: "true"
       SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE: "true"
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_REQUIRED: "true"
 
   ai-assistant:
-    # Excluded from production: requires ~600 MB RAM (JVM + ONNX models).
-    # Upgrade to 2 GB VPS if you need this service.
-    deploy:
-      replicas: 0
+    # Included: 2GB VPS has headroom after JVM tuning of other services.
+    # ai-assistant uses ONNX Runtime — give it enough heap for model inference.
+    restart: always
+    ports: []
+    environment:
+      JAVA_OPTS: "-Xmx512m -Xms128m -XX:+UseG1GC"
 
   frontend:
     restart: always
     ports:
-      - "80:80"                      # HTTP frontend — Caddy/nginx proxies 443→80
-
-  # ─── Volumes (keep same names as base) ─────────────────────────────────────
-  # No changes needed — Docker Compose merges volumes from base file.
+      - "80:80"                      # Caddy proxies: swiftdrop.space/* → localhost:80
