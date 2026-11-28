@@ -1,39 +1,11 @@
 # .github/workflows/deploy.yml
 # Deploy SwiftDrop to AWS Lightsail VPS (swiftdrop.space).
+# Zero .env file is stored on the VPS: GitHub Secrets are passed in memory to
+# the remote SSH session and injected directly into containers by Docker Compose.
 #
 # Triggers:
 #   - Push to main branch (after PR merge)
 #   - Manual workflow_dispatch (for ad-hoc deploys)
-#
-# Required GitHub Secrets (Settings → Secrets and variables → Actions):
-#
-#   Infrastructure:
-#     LIGHTSAIL_HOST          VPS static IP
-#     LIGHTSAIL_SSH_KEY       Full .pem file contents (including BEGIN/END headers)
-#     LIGHTSAIL_SSH_USER      ubuntu
-#
-#   Auth:
-#     JWT_PRIVATE_KEY_B64     Base64-encoded PKCS#8 RSA key
-#     JWT_KEY_ID              e.g. swiftdrop-prod-1
-#     JWT_ISSUER              swiftdrop-auth
-#     INTERNAL_API_TOKEN      openssl rand -hex 32
-#
-#   Databases:
-#     POSTGRES_PASSWORD, AUTH_DB_PASSWORD, PRICING_DB_PASSWORD,
-#     PARCEL_DB_PASSWORD, DISPATCH_DB_PASSWORD, MERCHANT_DB_PASSWORD,
-#     NOTIFICATION_DB_PASSWORD
-#
-#   Messaging & Storage:
-#     RABBITMQ_USERNAME, RABBITMQ_PASSWORD
-#     MINIO_ACCESS_KEY, MINIO_SECRET_KEY
-#
-#   Gmail SMTP (App Password — not your Google account password):
-#     MAIL_USERNAME           Your Gmail address
-#     MAIL_PASSWORD           16-char Gmail App Password
-#     MAIL_FROM               noreply@swiftdrop.space (cosmetic; Gmail rewrites From)
-#
-#   AI:
-#     AI_GROQ_API_KEY         From console.groq.com (free)
 
 name: Deploy to Lightsail
 
@@ -47,148 +19,107 @@ jobs:
   deploy:
     name: Deploy to AWS Lightsail (swiftdrop.space)
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Deploy via SSH
+      - name: Deploy via SSH (no .env on VPS)
         uses: appleboy/ssh-action@v1.2.0
+        env:
+          JWT_PRIVATE_KEY_B64: ${{ secrets.JWT_PRIVATE_KEY_B64 }}
+          JWT_KEY_ID: ${{ secrets.JWT_KEY_ID }}
+          JWT_ISSUER: ${{ secrets.JWT_ISSUER }}
+          INTERNAL_API_TOKEN: ${{ secrets.INTERNAL_API_TOKEN }}
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          AUTH_DB_PASSWORD: ${{ secrets.AUTH_DB_PASSWORD }}
+          PRICING_DB_PASSWORD: ${{ secrets.PRICING_DB_PASSWORD }}
+          PARCEL_DB_PASSWORD: ${{ secrets.PARCEL_DB_PASSWORD }}
+          DISPATCH_DB_PASSWORD: ${{ secrets.DISPATCH_DB_PASSWORD }}
+          MERCHANT_DB_PASSWORD: ${{ secrets.MERCHANT_DB_PASSWORD }}
+          NOTIFICATION_DB_PASSWORD: ${{ secrets.NOTIFICATION_DB_PASSWORD }}
+          RABBITMQ_USERNAME: ${{ secrets.RABBITMQ_USERNAME }}
+          RABBITMQ_PASSWORD: ${{ secrets.RABBITMQ_PASSWORD }}
+          MINIO_ACCESS_KEY: ${{ secrets.MINIO_ACCESS_KEY }}
+          MINIO_SECRET_KEY: ${{ secrets.MINIO_SECRET_KEY }}
+          MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
+          MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
+          AI_GROQ_API_KEY: ${{ secrets.AI_GROQ_API_KEY }}
         with:
           host: ${{ secrets.LIGHTSAIL_HOST }}
           username: ${{ secrets.LIGHTSAIL_SSH_USER }}
           key: ${{ secrets.LIGHTSAIL_SSH_KEY }}
-          command_timeout: 15m
+          command_timeout: 25m
+          envs: >-
+            JWT_PRIVATE_KEY_B64,JWT_KEY_ID,JWT_ISSUER,INTERNAL_API_TOKEN,
+            POSTGRES_PASSWORD,AUTH_DB_PASSWORD,PRICING_DB_PASSWORD,
+            PARCEL_DB_PASSWORD,DISPATCH_DB_PASSWORD,MERCHANT_DB_PASSWORD,
+            NOTIFICATION_DB_PASSWORD,RABBITMQ_USERNAME,RABBITMQ_PASSWORD,
+            MINIO_ACCESS_KEY,MINIO_SECRET_KEY,MAIL_USERNAME,MAIL_PASSWORD,
+            MAIL_FROM,AI_GROQ_API_KEY
           script: |
-            set -e
+            set -euo pipefail
 
             APP_DIR="/opt/swiftdrop"
             COMPOSE_DIR="$APP_DIR/deploy/compose"
+            COMPOSE_ARGS="-f $COMPOSE_DIR/docker-compose.yml -f $COMPOSE_DIR/docker-compose.prod.yml --project-name swiftdrop"
+
+            # Verify mandatory secrets are populated before touching containers
+            for var in \
+              JWT_PRIVATE_KEY_B64 INTERNAL_API_TOKEN POSTGRES_PASSWORD \
+              AUTH_DB_PASSWORD PRICING_DB_PASSWORD PARCEL_DB_PASSWORD \
+              DISPATCH_DB_PASSWORD MERCHANT_DB_PASSWORD NOTIFICATION_DB_PASSWORD \
+              RABBITMQ_USERNAME RABBITMQ_PASSWORD \
+              MINIO_ACCESS_KEY MINIO_SECRET_KEY \
+              MAIL_USERNAME MAIL_PASSWORD
+            do
+              if [ -z "${!var:-}" ]; then
+                echo "ERROR: Required GitHub Secret '$var' is empty or not configured."
+                exit 1
+              fi
+            done
 
             echo "==> Pulling latest code from main..."
             git -C "$APP_DIR" fetch origin main
             git -C "$APP_DIR" reset --hard origin/main
 
-            echo "==> Writing .env from GitHub Secrets..."
-            # Created fresh each deploy. Never committed to git.
-            # Persists on disk between deploys so the stack keeps running
-            # if manually restarted between CI runs.
-            cat > "$COMPOSE_DIR/.env" << 'ENVEOF'
-            # Auto-generated by GitHub Actions. DO NOT EDIT MANUALLY.
+            # Ensure no .env file exists on VPS (all secrets stay in GitHub Secrets)
+            rm -f "$COMPOSE_DIR/.env" "$APP_DIR/.env"
 
-            # ─── Security / Auth ─────────────────────────────────────────────
-            JWT_JWK_SET_URI=http://auth-service:8081/.well-known/jwks.json
-            JWT_PRIVATE_KEY_B64=${{ secrets.JWT_PRIVATE_KEY_B64 }}
-            JWT_KEY_ID=${{ secrets.JWT_KEY_ID }}
-            JWT_ISSUER=${{ secrets.JWT_ISSUER }}
-            INTERNAL_API_TOKEN=${{ secrets.INTERNAL_API_TOKEN }}
+            echo "==> Starting PostgreSQL first and syncing service DB passwords..."
+            docker compose $COMPOSE_ARGS up -d --wait postgres
 
-            # ─── Databases ───────────────────────────────────────────────────
-            POSTGRES_PASSWORD=${{ secrets.POSTGRES_PASSWORD }}
+            # init.sql uses dev passwords on first init; sync all service role passwords to GitHub Secrets
+            docker exec -i -e PGPASSWORD="$POSTGRES_PASSWORD" swiftdrop-postgres psql -U postgres \
+              -v auth_pw="$AUTH_DB_PASSWORD" \
+              -v pricing_pw="$PRICING_DB_PASSWORD" \
+              -v parcel_pw="$PARCEL_DB_PASSWORD" \
+              -v dispatch_pw="$DISPATCH_DB_PASSWORD" \
+              -v merchant_pw="$MERCHANT_DB_PASSWORD" \
+              -v notif_pw="$NOTIFICATION_DB_PASSWORD" <<'SQL'
+            ALTER USER auth WITH PASSWORD :'auth_pw';
+            ALTER USER pricing WITH PASSWORD :'pricing_pw';
+            ALTER USER parcel WITH PASSWORD :'parcel_pw';
+            ALTER USER dispatch WITH PASSWORD :'dispatch_pw';
+            ALTER USER merchant WITH PASSWORD :'merchant_pw';
+            ALTER USER notif WITH PASSWORD :'notif_pw';
+            SQL
 
-            AUTH_DB_URL=jdbc:postgresql://postgres:5432/auth_db
-            AUTH_DB_USER=auth
-            AUTH_DB_PASSWORD=${{ secrets.AUTH_DB_PASSWORD }}
+            echo "==> Building and starting full production stack..."
+            docker compose $COMPOSE_ARGS up -d --build --remove-orphans --wait --wait-timeout 420
 
-            PRICING_DB_URL=jdbc:postgresql://postgres:5432/pricing_db
-            PRICING_DB_USER=pricing
-            PRICING_DB_PASSWORD=${{ secrets.PRICING_DB_PASSWORD }}
+            echo "==> Verifying gateway and frontend..."
+            curl -sf http://127.0.0.1:8080/actuator/health
+            curl -sf http://127.0.0.1:3000/health
 
-            PARCEL_DB_URL=jdbc:postgresql://postgres:5432/parcel_db
-            PARCEL_DB_USER=parcel
-            PARCEL_DB_PASSWORD=${{ secrets.PARCEL_DB_PASSWORD }}
-
-            DISPATCH_DB_URL=jdbc:postgresql://postgres:5432/dispatch_db
-            DISPATCH_DB_USER=dispatch
-            DISPATCH_DB_PASSWORD=${{ secrets.DISPATCH_DB_PASSWORD }}
-
-            MERCHANT_DB_URL=jdbc:postgresql://postgres:5432/merchant_db
-            MERCHANT_DB_USER=merchant
-            MERCHANT_DB_PASSWORD=${{ secrets.MERCHANT_DB_PASSWORD }}
-
-            NOTIFICATION_DB_URL=jdbc:postgresql://postgres:5432/notification_db
-            NOTIFICATION_DB_USERNAME=notif
-            NOTIFICATION_DB_PASSWORD=${{ secrets.NOTIFICATION_DB_PASSWORD }}
-
-            # ─── RabbitMQ ────────────────────────────────────────────────────
-            RABBITMQ_HOST=rabbitmq
-            RABBITMQ_PORT=5672
-            RABBITMQ_USERNAME=${{ secrets.RABBITMQ_USERNAME }}
-            RABBITMQ_PASSWORD=${{ secrets.RABBITMQ_PASSWORD }}
-
-            # ─── Redis ───────────────────────────────────────────────────────
-            REDIS_HOST=redis
-            REDIS_PORT=6379
-
-            # ─── MinIO ───────────────────────────────────────────────────────
-            MINIO_ENDPOINT=http://minio:9000
-            MINIO_ACCESS_KEY=${{ secrets.MINIO_ACCESS_KEY }}
-            MINIO_SECRET_KEY=${{ secrets.MINIO_SECRET_KEY }}
-            MINIO_BUCKET_NAME=delivery-proofs
-
-            # ─── Gmail SMTP (replaces Mailpit — no other services affected) ──
-            MAIL_USERNAME=${{ secrets.MAIL_USERNAME }}
-            MAIL_PASSWORD=${{ secrets.MAIL_PASSWORD }}
-            MAIL_FROM=${{ secrets.MAIL_FROM }}
-            AUTH_FROM_EMAIL=${{ secrets.MAIL_FROM }}
-
-            # ─── AI Assistant ────────────────────────────────────────────────
-            GATEWAY_URL=http://api-gateway:8080
-            AI_DEFAULT_MODEL=groq
-            AI_GROQ_API_KEY=${{ secrets.AI_GROQ_API_KEY }}
-            AI_GROQ_MODEL=openai/gpt-oss-120b
-            AI_OPENAI_ENABLED=false
-
-            # ─── API Gateway ─────────────────────────────────────────────────
-            GATEWAY_HTTP_CONNECT_TIMEOUT_MS=2000
-            GATEWAY_HTTP_RESPONSE_TIMEOUT=10s
-            GATEWAY_MERCHANT_RATE_LIMIT_REPLENISH=10
-            GATEWAY_MERCHANT_RATE_LIMIT_BURST=20
-            GATEWAY_ESTIMATE_RATE_LIMIT_REPLENISH=5
-            GATEWAY_ESTIMATE_RATE_LIMIT_BURST=20
-            GATEWAY_ASSISTANT_RATE_LIMIT_REPLENISH=1
-            GATEWAY_ASSISTANT_RATE_LIMIT_BURST=30
-            GATEWAY_ASSISTANT_RATE_LIMIT_TOKENS_PER_MESSAGE=6
-
-            # ─── Auth misc ───────────────────────────────────────────────────
-            AUTH_GOOGLE_ENABLED=false
-            AUTH_DEMO_ACCOUNTS_PASSWORD=
-
-            # ─── Frontend ────────────────────────────────────────────────────
-            VITE_API_BASE_URL=/api
-            VITE_GOOGLE_LOGIN_ENABLED=false
-            ENVEOF
-
-            # Secure the .env — readable only by ubuntu user
-            chmod 600 "$COMPOSE_DIR/.env"
-
-            echo "==> Starting/updating stack with production overlay..."
-            docker compose \
-              -f "$COMPOSE_DIR/docker-compose.yml" \
-              -f "$COMPOSE_DIR/docker-compose.prod.yml" \
-              --project-name swiftdrop \
-              up -d --build --remove-orphans
-
-            echo "==> Waiting 90s for services to start (ai-assistant takes longer)..."
-            sleep 90
-
-            echo "==> Health check: API Gateway..."
-            curl -sf http://localhost:8080/actuator/health \
-              || (echo "FAIL: api-gateway not healthy" && docker compose -p swiftdrop logs --tail=30 api-gateway && exit 1)
-
-            echo "==> Health check: Auth Service..."
-            curl -sf http://localhost:8081/actuator/health \
-              || (echo "FAIL: auth-service not healthy" && docker compose -p swiftdrop logs --tail=30 auth-service && exit 1)
-
-            echo "==> Pruning unused Docker images to free disk space..."
+            echo "==> Pruning unused Docker images..."
             docker image prune -f
 
-            echo "==> Deploy complete."
-            docker compose -p swiftdrop ps
+            echo "==> Deploy complete:"
+            docker compose $COMPOSE_ARGS ps
 
       - name: Notify on failure
         if: failure()
         run: |
           echo "::error::Deployment to swiftdrop.space failed. Check the SSH step logs above."
-          echo "::error::SSH in and run: docker compose -p swiftdrop logs --tail=50 <service-name>"
+          echo "::error::SSH in and run: docker compose -f /opt/swiftdrop/deploy/compose/docker-compose.yml -f /opt/swiftdrop/deploy/compose/docker-compose.prod.yml -p swiftdrop ps"
+          echo "::error::And check logs: docker compose -f /opt/swiftdrop/deploy/compose/docker-compose.yml -f /opt/swiftdrop/deploy/compose/docker-compose.prod.yml -p swiftdrop logs --tail=50"
