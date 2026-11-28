@@ -1,0 +1,125 @@
+# .github/workflows/deploy.yml
+# Deploy SwiftDrop to AWS Lightsail VPS (swiftdrop.space).
+# Zero .env file is stored on the VPS: GitHub Secrets are passed in memory to
+# the remote SSH session and injected directly into containers by Docker Compose.
+#
+# Triggers:
+#   - Push to main branch (after PR merge)
+#   - Manual workflow_dispatch (for ad-hoc deploys)
+
+name: Deploy to Lightsail
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    name: Deploy to AWS Lightsail (swiftdrop.space)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Deploy via SSH (no .env on VPS)
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          JWT_PRIVATE_KEY_B64: ${{ secrets.JWT_PRIVATE_KEY_B64 }}
+          JWT_KEY_ID: ${{ secrets.JWT_KEY_ID }}
+          JWT_ISSUER: ${{ secrets.JWT_ISSUER }}
+          INTERNAL_API_TOKEN: ${{ secrets.INTERNAL_API_TOKEN }}
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          AUTH_DB_PASSWORD: ${{ secrets.AUTH_DB_PASSWORD }}
+          PRICING_DB_PASSWORD: ${{ secrets.PRICING_DB_PASSWORD }}
+          PARCEL_DB_PASSWORD: ${{ secrets.PARCEL_DB_PASSWORD }}
+          DISPATCH_DB_PASSWORD: ${{ secrets.DISPATCH_DB_PASSWORD }}
+          MERCHANT_DB_PASSWORD: ${{ secrets.MERCHANT_DB_PASSWORD }}
+          NOTIFICATION_DB_PASSWORD: ${{ secrets.NOTIFICATION_DB_PASSWORD }}
+          RABBITMQ_USERNAME: ${{ secrets.RABBITMQ_USERNAME }}
+          RABBITMQ_PASSWORD: ${{ secrets.RABBITMQ_PASSWORD }}
+          MINIO_ACCESS_KEY: ${{ secrets.MINIO_ACCESS_KEY }}
+          MINIO_SECRET_KEY: ${{ secrets.MINIO_SECRET_KEY }}
+          MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
+          MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
+          AI_GROQ_API_KEY: ${{ secrets.AI_GROQ_API_KEY }}
+        with:
+          host: ${{ secrets.LIGHTSAIL_HOST }}
+          username: ${{ secrets.LIGHTSAIL_SSH_USER }}
+          key: ${{ secrets.LIGHTSAIL_SSH_KEY }}
+          command_timeout: 25m
+          envs: >-
+            JWT_PRIVATE_KEY_B64,JWT_KEY_ID,JWT_ISSUER,INTERNAL_API_TOKEN,
+            POSTGRES_PASSWORD,AUTH_DB_PASSWORD,PRICING_DB_PASSWORD,
+            PARCEL_DB_PASSWORD,DISPATCH_DB_PASSWORD,MERCHANT_DB_PASSWORD,
+            NOTIFICATION_DB_PASSWORD,RABBITMQ_USERNAME,RABBITMQ_PASSWORD,
+            MINIO_ACCESS_KEY,MINIO_SECRET_KEY,MAIL_USERNAME,MAIL_PASSWORD,
+            MAIL_FROM,AI_GROQ_API_KEY
+          script: |
+            set -euo pipefail
+
+            APP_DIR="/opt/swiftdrop"
+            COMPOSE_DIR="$APP_DIR/deploy/compose"
+            COMPOSE_ARGS="-f $COMPOSE_DIR/docker-compose.yml -f $COMPOSE_DIR/docker-compose.prod.yml --project-name swiftdrop"
+
+            # Verify mandatory secrets are populated before touching containers
+            for var in \
+              JWT_PRIVATE_KEY_B64 INTERNAL_API_TOKEN POSTGRES_PASSWORD \
+              AUTH_DB_PASSWORD PRICING_DB_PASSWORD PARCEL_DB_PASSWORD \
+              DISPATCH_DB_PASSWORD MERCHANT_DB_PASSWORD NOTIFICATION_DB_PASSWORD \
+              RABBITMQ_USERNAME RABBITMQ_PASSWORD \
+              MINIO_ACCESS_KEY MINIO_SECRET_KEY \
+              MAIL_USERNAME MAIL_PASSWORD
+            do
+              if [ -z "${!var:-}" ]; then
+                echo "ERROR: Required GitHub Secret '$var' is empty or not configured."
+                exit 1
+              fi
+            done
+
+            echo "==> Pulling latest code from main..."
+            git -C "$APP_DIR" fetch origin main
+            git -C "$APP_DIR" reset --hard origin/main
+
+            # Ensure no .env file exists on VPS (all secrets stay in GitHub Secrets)
+            rm -f "$COMPOSE_DIR/.env" "$APP_DIR/.env"
+
+            echo "==> Starting PostgreSQL first and syncing service DB passwords..."
+            docker compose $COMPOSE_ARGS up -d --wait postgres
+
+            # init.sql uses dev passwords on first init; sync all service role passwords to GitHub Secrets
+            docker exec -i -e PGPASSWORD="$POSTGRES_PASSWORD" swiftdrop-postgres psql -U postgres \
+              -v auth_pw="$AUTH_DB_PASSWORD" \
+              -v pricing_pw="$PRICING_DB_PASSWORD" \
+              -v parcel_pw="$PARCEL_DB_PASSWORD" \
+              -v dispatch_pw="$DISPATCH_DB_PASSWORD" \
+              -v merchant_pw="$MERCHANT_DB_PASSWORD" \
+              -v notif_pw="$NOTIFICATION_DB_PASSWORD" <<'SQL'
+            ALTER USER auth WITH PASSWORD :'auth_pw';
+            ALTER USER pricing WITH PASSWORD :'pricing_pw';
+            ALTER USER parcel WITH PASSWORD :'parcel_pw';
+            ALTER USER dispatch WITH PASSWORD :'dispatch_pw';
+            ALTER USER merchant WITH PASSWORD :'merchant_pw';
+            ALTER USER notif WITH PASSWORD :'notif_pw';
+            SQL
+
+            echo "==> Building and starting full production stack..."
+            docker compose $COMPOSE_ARGS up -d --build --remove-orphans --wait --wait-timeout 420
+
+            echo "==> Verifying gateway and frontend..."
+            curl -sf http://127.0.0.1:8080/actuator/health
+            curl -sf http://127.0.0.1:3000/health
+
+            echo "==> Pruning unused Docker images..."
+            docker image prune -f
+
+            echo "==> Deploy complete:"
+            docker compose $COMPOSE_ARGS ps
+
+      - name: Notify on failure
+        if: failure()
+        run: |
+          echo "::error::Deployment to swiftdrop.space failed. Check the SSH step logs above."
+          echo "::error::SSH in and run: docker compose -f /opt/swiftdrop/deploy/compose/docker-compose.yml -f /opt/swiftdrop/deploy/compose/docker-compose.prod.yml -p swiftdrop ps"
+          echo "::error::And check logs: docker compose -f /opt/swiftdrop/deploy/compose/docker-compose.yml -f /opt/swiftdrop/deploy/compose/docker-compose.prod.yml -p swiftdrop logs --tail=50"

@@ -1,0 +1,208 @@
+# deploy/compose/docker-compose.prod.yml
+# Production override for AWS Lightsail (2 GB RAM, 60 GB SSD, swiftdrop.space).
+# Used together with the base docker-compose.yml:
+#   docker compose -f deploy/compose/docker-compose.yml \
+#                  -f deploy/compose/docker-compose.prod.yml \
+#                  --project-name swiftdrop \
+#                  up -d
+#
+# Design notes:
+#   - No .env file on the VPS: all secrets are passed via environment variables in
+#     CI/CD (.github/workflows/deploy.yml) and default to "" during read-only commands
+#     like `docker compose ps` or `logs` so Compose emits no unset-variable warnings.
+#   - Uses `!reset` on ports so dev host bindings (5433, 6379, 8081..8087, 9000,
+#     9001, 15672) are NOT merged from the base file. Only loopback ports 127.0.0.1:3000
+#     and 127.0.0.1:8080 are published for Caddy TLS reverse proxy on the host.
+#   - Completely removes mailpit (`profiles: ["dev-only"]` + `!override` depends_on
+#     on notification-service). Gmail SMTP (MAIL_HOST=smtp.gmail.com:587) handles
+#     both auth-service (password resets) and notification-service (alerts).
+#   - Uses JAVA_TOOL_OPTIONS (not JAVA_OPTS) because service Dockerfiles invoke
+#     `ENTRYPOINT ["java", "-jar", "app.jar"]`.
+
+x-common-env: &common-env
+  JWT_JWK_SET_URI: http://auth-service:8081/.well-known/jwks.json
+  INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-}
+  AUTH_SERVICE_URL: http://auth-service:8081
+  PRICING_SERVICE_URL: http://pricing-service:8082
+  PARCEL_SERVICE_URL: http://parcel-service:8083
+  DISPATCH_SERVICE_URL: http://dispatch-service:8084
+  MERCHANT_SERVICE_URL: http://merchant-service:8085
+  NOTIFICATION_SERVICE_URL: http://notification-service:8086
+  AI_ASSISTANT_URL: http://ai-assistant:8087
+  GATEWAY_URL: http://api-gateway:8080
+
+x-rabbitmq-env: &rabbitmq-env
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_PORT: "5672"
+  RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-}
+  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-}
+
+x-gmail-env: &gmail-env
+  MAIL_HOST: smtp.gmail.com
+  MAIL_PORT: "587"
+  MAIL_USERNAME: ${MAIL_USERNAME:-}
+  MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+  MAIL_SMTP_AUTH: "true"
+  MAIL_SMTP_STARTTLS: "true"
+
+services:
+
+  # ─── Infrastructure ────────────────────────────────────────────────────────
+
+  postgres:
+    restart: always
+    ports: !reset []                  # Internal Docker network only
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+
+  rabbitmq:
+    restart: always
+    ports: !reset []                  # Internal only; tunnel 15672 via SSH if needed
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:-}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-}
+
+  redis:
+    restart: always
+    ports: !reset []                  # Internal only
+
+  minio:
+    restart: always
+    ports: !reset []                  # Internal only; tunnel 9000/9001 via SSH if needed
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-}
+      MINIO_DEFAULT_BUCKETS: delivery-proofs:download
+      MINIO_BROWSER: "off"
+
+  mailpit:
+    # Disabled in production without affecting any other module.
+    profiles: ["dev-only"]
+
+  # ─── Microservices ─────────────────────────────────────────────────────────
+
+  auth-service:
+    restart: always
+    ports: !reset []
+    environment:
+      <<: [*common-env, *gmail-env]
+      JAVA_TOOL_OPTIONS: "-Xms32m -Xmx144m -Xss256k -XX:+UseG1GC"
+      AUTH_DB_URL: jdbc:postgresql://postgres:5432/auth_db
+      AUTH_DB_USER: auth
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:-}
+      JWT_PRIVATE_KEY_B64: ${JWT_PRIVATE_KEY_B64:-}
+      JWT_KEY_ID: ${JWT_KEY_ID:-swiftdrop-prod-1}
+      JWT_ISSUER: ${JWT_ISSUER:-swiftdrop-auth}
+      AUTH_GOOGLE_ENABLED: "false"
+      AUTH_DEMO_ACCOUNTS_PASSWORD: ""
+      AUTH_PASSWORD_RESET_URL: "https://swiftdrop.space/reset-password"
+      AUTH_PASSWORD_RESET_DEFAULT_EMAIL: ""
+      AUTH_FROM_EMAIL: ${MAIL_FROM:-${MAIL_USERNAME:-}}
+
+  pricing-service:
+    restart: always
+    ports: !reset []
+    environment:
+      <<: *common-env
+      JAVA_TOOL_OPTIONS: "-Xms32m -Xmx112m -Xss256k -XX:+UseG1GC"
+      PRICING_DB_URL: jdbc:postgresql://postgres:5432/pricing_db
+      PRICING_DB_USER: pricing
+      PRICING_DB_PASSWORD: ${PRICING_DB_PASSWORD:-}
+
+  parcel-service:
+    restart: always
+    ports: !reset []
+    environment:
+      <<: [*common-env, *rabbitmq-env]
+      JAVA_TOOL_OPTIONS: "-Xms32m -Xmx144m -Xss256k -XX:+UseG1GC"
+      PARCEL_DB_URL: jdbc:postgresql://postgres:5432/parcel_db
+      PARCEL_DB_USER: parcel
+      PARCEL_DB_PASSWORD: ${PARCEL_DB_PASSWORD:-}
+      TRACKING_BASE_URL: "https://swiftdrop.space/track"
+
+  dispatch-service:
+    restart: always
+    ports: !reset []
+    environment:
+      <<: *common-env
+      JAVA_TOOL_OPTIONS: "-Xms32m -Xmx144m -Xss256k -XX:+UseG1GC"
+      DISPATCH_DB_URL: jdbc:postgresql://postgres:5432/dispatch_db
+      DISPATCH_DB_USER: dispatch
+      DISPATCH_DB_PASSWORD: ${DISPATCH_DB_PASSWORD:-}
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-}
+      MINIO_BUCKET_DELIVERY_PROOFS: delivery-proofs
+
+  merchant-service:
+    restart: always
+    ports: !reset []
+    environment:
+      <<: [*common-env, *rabbitmq-env]
+      JAVA_TOOL_OPTIONS: "-Xms32m -Xmx144m -Xss256k -XX:+UseG1GC"
+      MERCHANT_DB_URL: jdbc:postgresql://postgres:5432/merchant_db
+      MERCHANT_DB_USER: merchant
+      MERCHANT_DB_PASSWORD: ${MERCHANT_DB_PASSWORD:-}
+
+  notification-service:
+    restart: always
+    ports: !reset []
+    # Remove mailpit dependency from base compose so mailpit stays disabled in prod
+    depends_on: !override
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      auth-service:
+        condition: service_healthy
+      parcel-service:
+        condition: service_healthy
+      merchant-service:
+        condition: service_healthy
+    environment:
+      <<: [*common-env, *rabbitmq-env, *gmail-env]
+      JAVA_TOOL_OPTIONS: "-Xms32m -Xmx112m -Xss256k -XX:+UseG1GC"
+      NOTIFICATION_DB_URL: jdbc:postgresql://postgres:5432/notification_db
+      NOTIFICATION_DB_USERNAME: notif
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-}
+      NOTIFICATION_FROM_EMAIL: ${MAIL_FROM:-${MAIL_USERNAME:-}}
+      TRACKING_BASE_URL: "https://swiftdrop.space/track"
+      # Prevent external Gmail SMTP rate limits/blips from marking container unhealthy
+      MANAGEMENT_HEALTH_MAIL_ENABLED: "false"
+
+  ai-assistant:
+    restart: always
+    ports: !reset []
+    environment:
+      <<: *common-env
+      JAVA_TOOL_OPTIONS: "-Xms64m -Xmx384m -Xss256k -XX:+UseG1GC"
+      AI_DEFAULT_MODEL: groq
+      AI_GROQ_API_KEY: ${AI_GROQ_API_KEY:-}
+      AI_GROQ_MODEL: openai/gpt-oss-120b
+      AI_OPENAI_ENABLED: "false"
+
+  api-gateway:
+    restart: always
+    ports: !override
+      - "127.0.0.1:8080:8080"       # Caddy on host proxies https://swiftdrop.space/api/* -> 127.0.0.1:8080
+    environment:
+      <<: *common-env
+      JAVA_TOOL_OPTIONS: "-Xms32m -Xmx160m -Xss256k -XX:+UseG1GC -XX:MaxGCPauseMillis=200"
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      GATEWAY_CORS_ALLOWED_ORIGINS: "https://swiftdrop.space,https://www.swiftdrop.space"
+      GATEWAY_HTTP_CONNECT_TIMEOUT_MS: "2000"
+      GATEWAY_HTTP_RESPONSE_TIMEOUT: 10s
+      GATEWAY_MERCHANT_RATE_LIMIT_REPLENISH: "10"
+      GATEWAY_MERCHANT_RATE_LIMIT_BURST: "20"
+      GATEWAY_ESTIMATE_RATE_LIMIT_REPLENISH: "5"
+      GATEWAY_ESTIMATE_RATE_LIMIT_BURST: "20"
+      GATEWAY_ASSISTANT_RATE_LIMIT_REPLENISH: "1"
+      GATEWAY_ASSISTANT_RATE_LIMIT_BURST: "30"
+      GATEWAY_ASSISTANT_RATE_LIMIT_TOKENS_PER_MESSAGE: "6"
+
+  frontend:
+    restart: always
+    ports: !override
+      - "127.0.0.1:3000:80"         # Caddy on host owns :80/:443 and proxies /* -> 127.0.0.1:3000
