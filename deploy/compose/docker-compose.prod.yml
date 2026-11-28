@@ -1,0 +1,124 @@
+# deploy/compose/docker-compose.prod.yml
+# Production override for AWS Lightsail (1 GB RAM, 40 GB SSD).
+# Used together with the base docker-compose.yml:
+#   docker compose -f deploy/compose/docker-compose.yml \
+#                  -f deploy/compose/docker-compose.prod.yml \
+#                  up -d
+#
+# What this file changes from the base:
+#   - Removes mailpit (dev-only); notification-service uses real SMTP.
+#   - Removes ai-assistant (too much RAM for 1 GB VPS).
+#   - Caps JVM heap for every Java service (-Xmx) so the OS has headroom.
+#   - Locks restart policy to "always" for automatic recovery after reboot.
+#   - Removes internal debug port bindings (Postgres, Redis, RabbitMQ, MinIO console).
+#   - Removes the Windows Hyper-V RABBITMQ_HOST_PORT workaround.
+#   - Injects SMTP vars from environment (written by CI/CD from GitHub Secrets).
+
+services:
+
+  # ─── Infrastructure ────────────────────────────────────────────────────────
+
+  postgres:
+    restart: always
+    ports: []                        # Remove 5433:5432 — not needed externally
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+
+  rabbitmq:
+    restart: always
+    ports:
+      - "5672:5672"                  # Linux-safe; no RABBITMQ_HOST_PORT needed
+    # Remove management UI port in production
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+
+  redis:
+    restart: always
+    ports: []                        # Internal only
+
+  minio:
+    restart: always
+    ports:
+      - "9000:9000"                  # S3 API (required by dispatch-service)
+    # Remove 9001 console from public — access only via SSH tunnel:
+    #   ssh -L 9001:localhost:9001 ubuntu@<VPS_IP>
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY}
+      MINIO_BROWSER: "off"           # Disable browser in prod; use mc CLI instead
+
+  mailpit:
+    # Fully removed in production — notification-service talks to real SMTP.
+    deploy:
+      replicas: 0
+
+  # ─── Microservices ─────────────────────────────────────────────────────────
+
+  api-gateway:
+    restart: always
+    ports:
+      - "8080:8080"                  # Keep — nginx/caddy proxies to this
+    environment:
+      JAVA_OPTS: "-Xmx180m -Xms64m -XX:+UseG1GC -XX:MaxGCPauseMillis=200"
+      GATEWAY_CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
+
+  auth-service:
+    restart: always
+    ports: []                        # Internal only in prod
+    environment:
+      JAVA_OPTS: "-Xmx160m -Xms48m -XX:+UseG1GC"
+      AUTH_PASSWORD_RESET_URL: ${AUTH_PASSWORD_RESET_URL}
+      AUTH_FROM_EMAIL: ${MAIL_FROM}
+
+  pricing-service:
+    restart: always
+    ports: []
+    environment:
+      JAVA_OPTS: "-Xmx128m -Xms48m -XX:+UseG1GC"
+
+  parcel-service:
+    restart: always
+    ports: []
+    environment:
+      JAVA_OPTS: "-Xmx160m -Xms48m -XX:+UseG1GC"
+      TRACKING_BASE_URL: ${TRACKING_BASE_URL}
+
+  dispatch-service:
+    restart: always
+    ports: []
+    environment:
+      JAVA_OPTS: "-Xmx160m -Xms48m -XX:+UseG1GC"
+
+  merchant-service:
+    restart: always
+    ports: []
+    environment:
+      JAVA_OPTS: "-Xmx160m -Xms48m -XX:+UseG1GC"
+
+  notification-service:
+    restart: always
+    ports: []
+    environment:
+      JAVA_OPTS: "-Xmx128m -Xms48m -XX:+UseG1GC"
+      # Real SMTP — values come from GitHub Secrets via CI/CD .env
+      SPRING_MAIL_HOST: ${MAIL_HOST}
+      SPRING_MAIL_PORT: ${MAIL_PORT}
+      SPRING_MAIL_USERNAME: ${MAIL_USERNAME}
+      SPRING_MAIL_PASSWORD: ${MAIL_PASSWORD}
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH: "true"
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE: "true"
+
+  ai-assistant:
+    # Excluded from production: requires ~600 MB RAM (JVM + ONNX models).
+    # Upgrade to 2 GB VPS if you need this service.
+    deploy:
+      replicas: 0
+
+  frontend:
+    restart: always
+    ports:
+      - "80:80"                      # HTTP frontend — Caddy/nginx proxies 443→80
+
+  # ─── Volumes (keep same names as base) ─────────────────────────────────────
+  # No changes needed — Docker Compose merges volumes from base file.
