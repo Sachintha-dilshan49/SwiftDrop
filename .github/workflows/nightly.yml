@@ -65,7 +65,8 @@ jobs:
           npx playwright install --with-deps chromium
 
       - name: Build and start the stack
-        run: npm run stack:up
+        # One retry: image builds download from Docker Hub and Maven Central, which sometimes answer 429
+        run: npm run stack:up || { echo "stack:up failed, retrying in 60s"; sleep 60; npm run stack:up; }
 
       - name: Wait until every service is healthy
         run: npm run stack:wait -- 900

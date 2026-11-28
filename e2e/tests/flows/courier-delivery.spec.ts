@@ -28,7 +28,8 @@ async function assign(request: APIRequestContext, dispatcherSession: Session, pa
 }
 
 async function dailyTotals(request: APIRequestContext, dispatcherSession: Session) {
-  const today = new Date().toISOString().slice(0, 10);
+  // dispatch-service counts days in Asia/Colombo (ClockConfig.BUSINESS_ZONE); a UTC date is a day behind after 18:30 UTC
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Colombo' }).format(new Date());
   const response = await request.get(`${API}/reports/daily`, {
     headers: bearer(dispatcherSession),
     params: { from: today, to: today },
