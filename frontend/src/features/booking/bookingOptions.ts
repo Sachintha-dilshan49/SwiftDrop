@@ -41,18 +41,31 @@ export const SERVICE_END_HOUR = 23;
  * Standard is same day only when booked before 2 PM, Express only when 3 hours fit before 11 PM.
  */
 export function speedPromise(speed: DeliverySpeed, now: Date = new Date()): string {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Asia/Colombo", hour: "numeric", minute: "numeric", hourCycle: "h23",
-  }).formatToParts(now);
-  const hour = Number(parts.find((p) => p.type === "hour")?.value ?? 0);
-  const minute = Number(parts.find((p) => p.type === "minute")?.value ?? 0);
-  const minutes = hour * 60 + minute;
+  const minutes = colomboMinutes(now);
   switch (speed) {
     case "STANDARD":
-      return minutes < STANDARD_SAME_DAY_CUTOFF_HOUR * 60 ? "Today by 8 PM" : "Tomorrow by 8 PM";
+      return minutes < STANDARD_SAME_DAY_CUTOFF_HOUR * 60 ? "Today by 8 PM" : "Book before 2 PM for same day";
     case "EXPRESS":
       return minutes + 180 <= SERVICE_END_HOUR * 60 ? "Within 3 hours" : "Tomorrow morning";
     case "NEXT_DAY":
       return "Tomorrow by 6 PM";
   }
+}
+
+/**
+ * Whether a speed can be booked now. Standard is a same-day service: after the 2 PM cutoff it would arrive
+ * tomorrow by 8 PM, later than Next day (tomorrow by 6 PM) at the same price, so it is not offered.
+ */
+export function isSpeedAvailable(speed: DeliverySpeed, now: Date = new Date()): boolean {
+  return speed !== "STANDARD" || colomboMinutes(now) < STANDARD_SAME_DAY_CUTOFF_HOUR * 60;
+}
+
+/** Minutes since midnight in Sri Lanka. */
+function colomboMinutes(now: Date): number {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Colombo", hour: "numeric", minute: "numeric", hourCycle: "h23",
+  }).formatToParts(now);
+  const hour = Number(parts.find((p) => p.type === "hour")?.value ?? 0);
+  const minute = Number(parts.find((p) => p.type === "minute")?.value ?? 0);
+  return hour * 60 + minute;
 }
