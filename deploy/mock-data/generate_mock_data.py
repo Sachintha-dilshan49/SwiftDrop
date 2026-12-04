@@ -319,7 +319,9 @@ def setup_merchants(by_role):
                 call("POST", f"{MERCHANT}/api/v1/merchants/me/api-keys", {"name": "Warehouse system"}, token=m.token)
             slug = business.lower().replace(" ", "-").replace("&", "and")
             call("PUT", f"{MERCHANT}/api/v1/merchants/me/webhook",
-                 {"webhookUrl": f"https://{slug}.example.com/swiftdrop/webhook", "rotateSecret": False}, token=m.token)
+                 # example.com resolves to a public address, so merchant-service accepts it (public https targets only);
+                 # it does not accept the POSTs, so every delivery fails and is parked like a broken merchant endpoint
+                 {"webhookUrl": f"https://example.com/swiftdrop-webhooks/{slug}", "rotateSecret": False}, token=m.token)
         elif status == "REJECTED":
             call("PATCH", f"{MERCHANT}/api/v1/admin/merchants/{reg['id']}/reject",
                  {"reason": "Business registration certificate could not be verified"}, token=admin.token)

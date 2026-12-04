@@ -33,6 +33,11 @@ export async function login(request: APIRequestContext, email: string, password 
   return (await response.json()) as Session;
 }
 
+/** Today's date in Sri Lanka (YYYY-MM-DD): reports count days in Sri Lanka time, which can differ from UTC. */
+export function sriLankaToday(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Colombo' }).format(new Date());
+}
+
 export const TEST_PASSWORD = 'e2e-Passw0rd-long-enough';
 
 /** Signs up a new CUSTOMER with a unique email. */

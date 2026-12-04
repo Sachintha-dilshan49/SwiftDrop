@@ -65,8 +65,8 @@ migrating.
   empty. Regenerate to get fresh dates.
 - **Proof photos are not in MinIO.** The proof records point at objects that only existed in the MinIO used
   to generate the data.
-- **Webhooks all fail.** The mock merchants' webhook URLs are `example.com` addresses, so every delivery
-  failed four times and was parked. The admin webhook screen shows those attempts.
+- **Webhooks all fail.** The mock merchants' webhook URLs are `https://example.com/swiftdrop-webhooks/<shop>`, which
+  does not accept them, so every delivery failed four times and was parked. The admin webhook screen shows those attempts.
 
 ## Regenerate
 

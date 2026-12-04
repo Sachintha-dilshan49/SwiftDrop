@@ -8,6 +8,7 @@ import {
   getParcel,
   signup,
   tinyPng,
+  sriLankaToday,
   type Session,
 } from '../../src/api';
 import { admin, courier, dispatcher, type Courier } from '../../src/actors';
@@ -28,7 +29,7 @@ async function assign(request: APIRequestContext, dispatcherSession: Session, pa
 }
 
 async function dailyTotals(request: APIRequestContext, dispatcherSession: Session) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = sriLankaToday();
   const response = await request.get(`${API}/reports/daily`, {
     headers: bearer(dispatcherSession),
     params: { from: today, to: today },
