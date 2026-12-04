@@ -32,10 +32,15 @@ jobs:
         run: chmod +x mvnw
 
       - name: Build and test
-        run: ./mvnw -B -q -T 2 -s .mvn/settings.xml -Dmaven.artifact.threads=10 verify
+        run: ./mvnw -B -ntp -s .mvn/settings.xml -Dmaven.artifact.threads=10 verify
         env:
           MVNW_REPOURL: https://maven-central.storage-download.googleapis.com/maven2
           TESTCONTAINERS_RYUK_DISABLED: 'true'
+
+      - name: Print failing test reports
+        if: failure()
+        run: |
+          find . -path '*/target/*-reports/*.txt' -exec grep -lE 'FAILURE|ERROR' {} + | xargs -r cat || true
 
       - name: Upload JaCoCo reports
         uses: actions/upload-artifact@v4
