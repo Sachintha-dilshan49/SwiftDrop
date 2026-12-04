@@ -1,3 +1,18 @@
+{{- if .Values.aiAssistant.persistence.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ai-model-cache
+  labels:
+    app.kubernetes.io/name: ai-assistant
+    {{- include "swiftdrop.labels" . | nindent 4 }}
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: {{ .Values.aiAssistant.persistence.storageSize | default "1Gi" | quote }}
+---
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -7,6 +22,10 @@ metadata:
     {{- include "swiftdrop.labels" . | nindent 4 }}
 spec:
   replicas: {{ .Values.aiAssistant.replicaCount | default 1 }}
+  {{- if .Values.aiAssistant.persistence.enabled }}
+  strategy:
+    type: Recreate
+  {{- end }}
   selector:
     matchLabels:
       app.kubernetes.io/name: ai-assistant
@@ -15,6 +34,10 @@ spec:
       labels:
         app.kubernetes.io/name: ai-assistant
     spec:
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       containers:
         - name: ai-assistant
           image: "{{ .Values.aiAssistant.image.repository }}:{{ .Values.aiAssistant.image.tag | default .Values.global.image.tag }}"
@@ -33,28 +56,49 @@ spec:
                 secretKeyRef:
                   name: swiftdrop-secrets
                   key: internal-api-token
+            - name: AI_GROQ_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: swiftdrop-secrets
+                  key: ai-groq-api-key
+            {{- if .Values.aiAssistant.javaToolOptions }}
+            - name: JAVA_TOOL_OPTIONS
+              value: {{ .Values.aiAssistant.javaToolOptions | quote }}
+            {{- end }}
           volumeMounts:
             - name: ai-model-cache
               mountPath: /app/onnx-cache
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8087
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            failureThreshold: 36
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness
               port: 8087
-            initialDelaySeconds: 45
-            periodSeconds: 15
-            failureThreshold: 10
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 5
           livenessProbe:
             httpGet:
               path: /actuator/health/liveness
               port: 8087
-            initialDelaySeconds: 90
+            initialDelaySeconds: 15
             periodSeconds: 20
             failureThreshold: 3
           resources:
             {{- toYaml .Values.aiAssistant.resources | nindent 12 }}
       volumes:
         - name: ai-model-cache
+          {{- if .Values.aiAssistant.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: ai-model-cache
+          {{- else }}
           emptyDir: {}
+          {{- end }}
 ---
 apiVersion: v1
 kind: Service

@@ -1,33 +1,34 @@
 {{- if .Values.infrastructure.standalone }}
 apiVersion: v1
-kind: ConfigMap
+kind: Secret
 metadata:
   name: postgres-init-script
   labels:
     {{- include "swiftdrop.labels" . | nindent 4 }}
-data:
+type: Opaque
+stringData:
   init.sql: |
-    CREATE USER auth WITH PASSWORD 'auth_pass';
+    CREATE USER auth WITH PASSWORD '{{ .Values.secrets.authDbPassword | default "auth_pass" | replace "'" "''" }}';
     CREATE DATABASE auth_db OWNER auth;
     GRANT ALL PRIVILEGES ON DATABASE auth_db TO auth;
 
-    CREATE USER pricing WITH PASSWORD 'pricing_pass';
+    CREATE USER pricing WITH PASSWORD '{{ .Values.secrets.pricingDbPassword | default "pricing_pass" | replace "'" "''" }}';
     CREATE DATABASE pricing_db OWNER pricing;
     GRANT ALL PRIVILEGES ON DATABASE pricing_db TO pricing;
 
-    CREATE USER parcel WITH PASSWORD 'parcel_pass';
+    CREATE USER parcel WITH PASSWORD '{{ .Values.secrets.parcelDbPassword | default "parcel_pass" | replace "'" "''" }}';
     CREATE DATABASE parcel_db OWNER parcel;
     GRANT ALL PRIVILEGES ON DATABASE parcel_db TO parcel;
 
-    CREATE USER dispatch WITH PASSWORD 'dispatch_pass';
+    CREATE USER dispatch WITH PASSWORD '{{ .Values.secrets.dispatchDbPassword | default "dispatch_pass" | replace "'" "''" }}';
     CREATE DATABASE dispatch_db OWNER dispatch;
     GRANT ALL PRIVILEGES ON DATABASE dispatch_db TO dispatch;
 
-    CREATE USER merchant WITH PASSWORD 'merchant_pass';
+    CREATE USER merchant WITH PASSWORD '{{ .Values.secrets.merchantDbPassword | default "merchant_pass" | replace "'" "''" }}';
     CREATE DATABASE merchant_db OWNER merchant;
     GRANT ALL PRIVILEGES ON DATABASE merchant_db TO merchant;
 
-    CREATE USER notif WITH PASSWORD 'notif_pass';
+    CREATE USER notif WITH PASSWORD '{{ .Values.secrets.notifDbPassword | default "notif_pass" | replace "'" "''" }}';
     CREATE DATABASE notification_db OWNER notif;
     GRANT ALL PRIVILEGES ON DATABASE notification_db TO notif;
 
@@ -89,11 +90,11 @@ spec:
               memory: 256Mi
             limits:
               cpu: 500m
-              memory: 512Mi
+              memory: 768Mi
       volumes:
         - name: init-script
-          configMap:
-            name: postgres-init-script
+          secret:
+            secretName: postgres-init-script
   volumeClaimTemplates:
     - metadata:
         name: pgdata
@@ -101,7 +102,7 @@ spec:
         accessModes: ["ReadWriteOnce"]
         resources:
           requests:
-            storage: 2Gi
+            storage: {{ .Values.infrastructure.postgres.storageSize | default "2Gi" | quote }}
 ---
 apiVersion: v1
 kind: Service

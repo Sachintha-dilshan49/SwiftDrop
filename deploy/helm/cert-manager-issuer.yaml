@@ -1,0 +1,20 @@
+# deploy/helm/cert-manager-issuer.yaml
+# Let's Encrypt ClusterIssuer for automatic HTTPS certificates on swiftdrop.space.
+# Applied automatically by .github/workflows/deploy.yml (substituting REPLACE_WITH_ACME_EMAIL
+# with MAIL_USERNAME), or manually once after installing cert-manager on k3s:
+#   sed 's/REPLACE_WITH_ACME_EMAIL/your-email@gmail.com/' deploy/helm/cert-manager-issuer.yaml | kubectl apply -f -
+
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-prod
+spec:
+  acme:
+    email: REPLACE_WITH_ACME_EMAIL
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretRef:
+      name: letsencrypt-prod-account-key
+    solvers:
+      - http01:
+          ingress:
+            ingressClassName: nginx

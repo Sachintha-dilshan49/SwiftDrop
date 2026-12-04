@@ -15,6 +15,10 @@ spec:
       labels:
         app.kubernetes.io/name: pricing-service
     spec:
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       containers:
         - name: pricing-service
           image: "{{ .Values.pricingService.image.repository }}:{{ .Values.pricingService.image.tag | default .Values.global.image.tag }}"
@@ -36,18 +40,29 @@ spec:
                 secretKeyRef:
                   name: swiftdrop-secrets
                   key: internal-api-token
+            {{- if .Values.pricingService.javaToolOptions }}
+            - name: JAVA_TOOL_OPTIONS
+              value: {{ .Values.pricingService.javaToolOptions | quote }}
+            {{- end }}
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8082
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            failureThreshold: 24
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness
               port: 8082
-            initialDelaySeconds: 25
+            initialDelaySeconds: 10
             periodSeconds: 10
             failureThreshold: 5
           livenessProbe:
             httpGet:
               path: /actuator/health/liveness
               port: 8082
-            initialDelaySeconds: 45
+            initialDelaySeconds: 15
             periodSeconds: 15
             failureThreshold: 3
           resources:

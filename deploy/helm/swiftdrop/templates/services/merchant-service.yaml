@@ -15,6 +15,10 @@ spec:
       labels:
         app.kubernetes.io/name: merchant-service
     spec:
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       containers:
         - name: merchant-service
           image: "{{ .Values.merchantService.image.repository }}:{{ .Values.merchantService.image.tag | default .Values.global.image.tag }}"
@@ -31,7 +35,12 @@ spec:
                 secretKeyRef:
                   name: swiftdrop-secrets
                   key: merchant-db-password
-            - name: SPRING_RABBITMQ_PASSWORD
+            - name: RABBITMQ_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: swiftdrop-secrets
+                  key: rabbitmq-username
+            - name: RABBITMQ_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: swiftdrop-secrets
@@ -41,18 +50,29 @@ spec:
                 secretKeyRef:
                   name: swiftdrop-secrets
                   key: internal-api-token
+            {{- if .Values.merchantService.javaToolOptions }}
+            - name: JAVA_TOOL_OPTIONS
+              value: {{ .Values.merchantService.javaToolOptions | quote }}
+            {{- end }}
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8085
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            failureThreshold: 24
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness
               port: 8085
-            initialDelaySeconds: 25
+            initialDelaySeconds: 10
             periodSeconds: 10
             failureThreshold: 5
           livenessProbe:
             httpGet:
               path: /actuator/health/liveness
               port: 8085
-            initialDelaySeconds: 50
+            initialDelaySeconds: 15
             periodSeconds: 15
             failureThreshold: 3
           resources:

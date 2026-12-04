@@ -6,16 +6,64 @@ global:
     registry: ghcr.io/sachintha-dilshan49
     tag: latest
     pullPolicy: IfNotPresent
+  imagePullSecrets: []
   springProfile: docker
 
 infrastructure:
-  # Deploy internal lightweight pods for Postgres, RabbitMQ, Redis, MinIO, and Mailpit
+  # Deploy internal pods for Postgres, RabbitMQ, Redis, MinIO, and (optionally) Mailpit
   standalone: true
+  postgres:
+    storageSize: 2Gi
+  rabbitmq:
+    persistence:
+      enabled: false
+      storageSize: 2Gi
+  minio:
+    browser: "on"
+    persistence:
+      enabled: false
+      storageSize: 5Gi
+    initJob:
+      # bitnamilegacy/minio already creates delivery-proofs:download via MINIO_DEFAULT_BUCKETS;
+      # legacy quay.io/minio/mc:latest is no longer published. Keep disabled unless overridden.
+      enabled: false
+  mailpit:
+    enabled: true
+
+jwt:
+  keyId: "swiftdrop-auth-1"
+  issuer: "swiftdrop-auth"
+
+mail:
+  host: "mailpit"
+  port: "1025"
+  smtpAuth: "false"
+  smtpStarttls: "false"
+  fromEmail: "noreply@swiftdrop.lk"
+  healthCheckEnabled: "true"
+
+app:
+  passwordResetUrl: "http://localhost:3000/reset-password"
+  trackingBaseUrl: "http://localhost:3000/track"
+
+ai:
+  defaultModel: "groq"
+  groqModel: "openai/gpt-oss-120b"
+  openaiEnabled: "false"
 
 ingress:
   enabled: true
   className: nginx
   host: ""
+  extraHosts: []
+  cors:
+    enabled: true
+    allowOrigin: "*"
+  sslRedirect: false
+  tls:
+    enabled: false
+    secretName: "swiftdrop-tls"
+    clusterIssuer: ""
 
 secrets:
   internalApiToken: "swiftdrop-internal-secret-token-change-in-production"
@@ -28,8 +76,13 @@ secrets:
   dispatchDbPassword: "dispatch_pass"
   merchantDbPassword: "merchant_pass"
   notifDbPassword: "notif_pass"
+  rabbitmqUsername: "guest"
   rabbitmqPassword: "guest"
+  minioRootUser: "minioadmin"
   minioRootPassword: "minioadmin"
+  mailUsername: ""
+  mailPassword: ""
+  aiGroqApiKey: ""
 
 # ─── Microservices ────────────────────────────────────────────────────────────
 
@@ -38,6 +91,7 @@ apiGateway:
   image:
     repository: ghcr.io/sachintha-dilshan49/swiftdrop-api-gateway
   corsAllowedOrigins: "*"
+  javaToolOptions: ""
   resources:
     requests:
       cpu: 100m
@@ -51,6 +105,7 @@ authService:
   image:
     repository: ghcr.io/sachintha-dilshan49/swiftdrop-auth-service
   googleEnabled: "false"
+  javaToolOptions: ""
   resources:
     requests:
       cpu: 150m
@@ -63,6 +118,7 @@ pricingService:
   replicaCount: 1
   image:
     repository: ghcr.io/sachintha-dilshan49/swiftdrop-pricing-service
+  javaToolOptions: ""
   resources:
     requests:
       cpu: 100m
@@ -75,6 +131,7 @@ parcelService:
   replicaCount: 1
   image:
     repository: ghcr.io/sachintha-dilshan49/swiftdrop-parcel-service
+  javaToolOptions: ""
   resources:
     requests:
       cpu: 150m
@@ -87,6 +144,7 @@ dispatchService:
   replicaCount: 1
   image:
     repository: ghcr.io/sachintha-dilshan49/swiftdrop-dispatch-service
+  javaToolOptions: ""
   resources:
     requests:
       cpu: 150m
@@ -99,6 +157,7 @@ merchantService:
   replicaCount: 1
   image:
     repository: ghcr.io/sachintha-dilshan49/swiftdrop-merchant-service
+  javaToolOptions: ""
   resources:
     requests:
       cpu: 150m
@@ -111,6 +170,7 @@ notificationService:
   replicaCount: 1
   image:
     repository: ghcr.io/sachintha-dilshan49/swiftdrop-notification-service
+  javaToolOptions: ""
   resources:
     requests:
       cpu: 150m
@@ -123,6 +183,10 @@ aiAssistant:
   replicaCount: 1
   image:
     repository: ghcr.io/sachintha-dilshan49/swiftdrop-ai-assistant
+  javaToolOptions: ""
+  persistence:
+    enabled: false
+    storageSize: 1Gi
   resources:
     requests:
       cpu: 250m
