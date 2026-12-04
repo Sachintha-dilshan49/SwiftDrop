@@ -26,7 +26,7 @@ COPY services/auth-service/ services/auth-service/
 # Build only this module and its deps (common), skip tests
 # Maven downloads are cached across builds and shared by every service image; "locked" makes
 # parallel builds take turns, so a first build does not flood the network
-RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -B -pl services/auth-service -am package -DskipTests -q
+RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -B -s .mvn/settings.xml -Dmaven.artifact.threads=10 -pl services/auth-service -am package -DskipTests -q
 
 # Stage 2: Runtime
 FROM eclipse-temurin:21-jre-alpine AS runtime

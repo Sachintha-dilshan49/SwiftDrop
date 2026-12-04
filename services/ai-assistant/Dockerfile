@@ -26,7 +26,7 @@ COPY services/ai-assistant/ services/ai-assistant/
 # Build only this module and its deps (common), skip tests
 # Maven downloads are cached across builds and shared by every service image; "locked" makes
 # parallel builds take turns, so a first build does not flood the network
-RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -B -pl services/ai-assistant -am package -DskipTests -q
+RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -B -s .mvn/settings.xml -Dmaven.artifact.threads=10 -pl services/ai-assistant -am package -DskipTests -q
 
 # Stage 2: Runtime
 # Not Alpine: the local embedding model (ONNX Runtime, DJL tokenizer) ships glibc native libraries

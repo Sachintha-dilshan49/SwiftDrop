@@ -21,8 +21,10 @@ jobs:
       - name: Cache Maven packages
         uses: actions/cache@v4
         with:
-          path: ~/.m2/repository
-          key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+          key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
           restore-keys: |
             ${{ runner.os }}-maven-
 
@@ -30,8 +32,9 @@ jobs:
         run: chmod +x mvnw
 
       - name: Build and test
-        run: ./mvnw -B -q verify
+        run: ./mvnw -B -q -T 2 -s .mvn/settings.xml -Dmaven.artifact.threads=10 verify
         env:
+          MVNW_REPOURL: https://maven-central.storage-download.googleapis.com/maven2
           TESTCONTAINERS_RYUK_DISABLED: 'true'
 
       - name: Upload JaCoCo reports
@@ -97,7 +100,6 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-      max-parallel: 3
       matrix:
         service:
           - api-gateway
