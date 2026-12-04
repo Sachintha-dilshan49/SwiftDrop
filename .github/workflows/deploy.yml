@@ -71,7 +71,13 @@ jobs:
             APP_DIR="/opt/swiftdrop"
             CHART_DIR="$APP_DIR/deploy/helm/swiftdrop"
             NAMESPACE="swiftdrop"
-            export KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
+            if [ -z "${KUBECONFIG:-}" ]; then
+              if [ -r "$HOME/.kube/config" ]; then
+                export KUBECONFIG="$HOME/.kube/config"
+              else
+                export KUBECONFIG="/etc/rancher/k3s/k3s.yaml"
+              fi
+            fi
 
             # 1. Verify mandatory GitHub Secrets are populated
             for var in \
