@@ -15,6 +15,10 @@ spec:
       labels:
         app.kubernetes.io/name: notification-service
     spec:
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       containers:
         - name: notification-service
           image: "{{ .Values.notificationService.image.repository }}:{{ .Values.notificationService.image.tag | default .Values.global.image.tag }}"
@@ -31,28 +35,54 @@ spec:
                 secretKeyRef:
                   name: swiftdrop-secrets
                   key: notif-db-password
-            - name: SPRING_RABBITMQ_PASSWORD
+            - name: RABBITMQ_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: swiftdrop-secrets
+                  key: rabbitmq-username
+            - name: RABBITMQ_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: swiftdrop-secrets
                   key: rabbitmq-password
+            - name: MAIL_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: swiftdrop-secrets
+                  key: mail-username
+            - name: MAIL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: swiftdrop-secrets
+                  key: mail-password
             - name: INTERNAL_API_TOKEN
               valueFrom:
                 secretKeyRef:
                   name: swiftdrop-secrets
                   key: internal-api-token
+            {{- if .Values.notificationService.javaToolOptions }}
+            - name: JAVA_TOOL_OPTIONS
+              value: {{ .Values.notificationService.javaToolOptions | quote }}
+            {{- end }}
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8086
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            failureThreshold: 24
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness
               port: 8086
-            initialDelaySeconds: 30
+            initialDelaySeconds: 10
             periodSeconds: 10
             failureThreshold: 5
           livenessProbe:
             httpGet:
               path: /actuator/health/liveness
               port: 8086
-            initialDelaySeconds: 60
+            initialDelaySeconds: 15
             periodSeconds: 15
             failureThreshold: 3
           resources:

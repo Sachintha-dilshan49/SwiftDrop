@@ -1,3 +1,4 @@
+{{- if and .Values.infrastructure.standalone .Values.infrastructure.minio.initJob.enabled }}
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -19,8 +20,19 @@ spec:
       restartPolicy: OnFailure
       containers:
         - name: minio-mc
-          image: "quay.io/minio/mc:latest"
+          image: "bitnamilegacy/minio:2025.7.23"
           imagePullPolicy: IfNotPresent
+          env:
+            - name: MINIO_ROOT_USER
+              valueFrom:
+                secretKeyRef:
+                  name: swiftdrop-secrets
+                  key: minio-root-user
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: swiftdrop-secrets
+                  key: minio-root-password
           command:
             - /bin/sh
             - -c
@@ -29,11 +41,8 @@ spec:
               until curl -s -f http://minio:9000/minio/health/live; do
                 sleep 2;
               done;
-              echo "Configuring mc alias...";
-              mc alias set local http://minio:9000 minioadmin minioadmin;
-              echo "Creating delivery-proofs bucket...";
+              mc alias set local http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD";
               mc mb --ignore-existing local/delivery-proofs;
-              echo "Setting public download policy on delivery-proofs bucket...";
               mc anonymous set download local/delivery-proofs;
               echo "MinIO initialization completed successfully!";
-              exit 0;
+{{- end }}

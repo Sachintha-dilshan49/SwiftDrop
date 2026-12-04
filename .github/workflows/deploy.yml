@@ -1,30 +1,38 @@
 # .github/workflows/deploy.yml
-# Deploy SwiftDrop to AWS Lightsail VPS (swiftdrop.space).
-# Zero .env file is stored on the VPS: GitHub Secrets are passed in memory to
-# the remote SSH session and injected directly into containers by Docker Compose.
+# Deploy SwiftDrop to AWS Lightsail 8 GB VPS running k3s + Helm (swiftdrop.space).
+# Zero .env file is stored on the VPS: GitHub Secrets are passed in memory over SSH
+# to `helm upgrade --install` via JSON on stdin (`-f -`).
 #
 # Triggers:
-#   - Push to main branch (after PR merge)
-#   - Manual workflow_dispatch (for ad-hoc deploys)
+#   - Automatically after "Build and push images" (release.yml) succeeds on main
+#   - Manually via workflow_dispatch (with optional image tag override)
 
-name: Deploy to Lightsail
+name: Deploy to Lightsail (Kubernetes)
 
 on:
-  push:
-    branches:
-      - main
+  workflow_run:
+    workflows: ["Build and push images"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "GHCR image tag to deploy (default: latest)"
+        required: false
+        default: "latest"
 
 jobs:
   deploy:
-    name: Deploy to AWS Lightsail (swiftdrop.space)
+    name: Deploy Helm Chart to Lightsail k3s (swiftdrop.space)
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
 
     steps:
       - name: Deploy via SSH (no .env on VPS)
         uses: appleboy/ssh-action@v1.2.0
         env:
+          IMAGE_TAG: ${{ inputs.image_tag || 'latest' }}
           JWT_PRIVATE_KEY_B64: ${{ secrets.JWT_PRIVATE_KEY_B64 }}
           JWT_KEY_ID: ${{ secrets.JWT_KEY_ID }}
           JWT_ISSUER: ${{ secrets.JWT_ISSUER }}
@@ -44,33 +52,35 @@ jobs:
           MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
           MAIL_FROM: ${{ secrets.MAIL_FROM }}
           AI_GROQ_API_KEY: ${{ secrets.AI_GROQ_API_KEY }}
+          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
         with:
           host: ${{ secrets.LIGHTSAIL_HOST }}
           username: ${{ secrets.LIGHTSAIL_SSH_USER }}
           key: ${{ secrets.LIGHTSAIL_SSH_KEY }}
-          command_timeout: 25m
+          command_timeout: 18m
           envs: >-
-            JWT_PRIVATE_KEY_B64,JWT_KEY_ID,JWT_ISSUER,INTERNAL_API_TOKEN,
+            IMAGE_TAG,JWT_PRIVATE_KEY_B64,JWT_KEY_ID,JWT_ISSUER,INTERNAL_API_TOKEN,
             POSTGRES_PASSWORD,AUTH_DB_PASSWORD,PRICING_DB_PASSWORD,
             PARCEL_DB_PASSWORD,DISPATCH_DB_PASSWORD,MERCHANT_DB_PASSWORD,
             NOTIFICATION_DB_PASSWORD,RABBITMQ_USERNAME,RABBITMQ_PASSWORD,
             MINIO_ACCESS_KEY,MINIO_SECRET_KEY,MAIL_USERNAME,MAIL_PASSWORD,
-            MAIL_FROM,AI_GROQ_API_KEY
+            MAIL_FROM,AI_GROQ_API_KEY,GHCR_TOKEN
           script: |
             set -euo pipefail
 
             APP_DIR="/opt/swiftdrop"
-            COMPOSE_DIR="$APP_DIR/deploy/compose"
-            COMPOSE_ARGS="-f $COMPOSE_DIR/docker-compose.yml -f $COMPOSE_DIR/docker-compose.prod.yml --project-name swiftdrop"
+            CHART_DIR="$APP_DIR/deploy/helm/swiftdrop"
+            NAMESPACE="swiftdrop"
+            export KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
 
-            # Verify mandatory secrets are populated before touching containers
+            # 1. Verify mandatory GitHub Secrets are populated
             for var in \
               JWT_PRIVATE_KEY_B64 INTERNAL_API_TOKEN POSTGRES_PASSWORD \
               AUTH_DB_PASSWORD PRICING_DB_PASSWORD PARCEL_DB_PASSWORD \
               DISPATCH_DB_PASSWORD MERCHANT_DB_PASSWORD NOTIFICATION_DB_PASSWORD \
               RABBITMQ_USERNAME RABBITMQ_PASSWORD \
               MINIO_ACCESS_KEY MINIO_SECRET_KEY \
-              MAIL_USERNAME MAIL_PASSWORD
+              MAIL_USERNAME MAIL_PASSWORD AI_GROQ_API_KEY
             do
               if [ -z "${!var:-}" ]; then
                 echo "ERROR: Required GitHub Secret '$var' is empty or not configured."
@@ -78,18 +88,92 @@ jobs:
               fi
             done
 
-            echo "==> Pulling latest code from main..."
+            # 2. Verify Kubernetes & Helm are installed on the VPS
+            command -v kubectl >/dev/null || { echo "ERROR: kubectl not found. Install k3s first."; exit 1; }
+            command -v helm >/dev/null || { echo "ERROR: helm not found. Install Helm 3 first."; exit 1; }
+            kubectl get nodes >/dev/null
+
+            # 3. Sync Helm chart from origin/main (remove any legacy .env files)
+            echo "==> Syncing repository at $APP_DIR to origin/main..."
             git -C "$APP_DIR" fetch origin main
             git -C "$APP_DIR" reset --hard origin/main
+            rm -f "$APP_DIR/.env" "$APP_DIR/deploy/compose/.env"
 
-            # Ensure no .env file exists on VPS (all secrets stay in GitHub Secrets)
-            rm -f "$COMPOSE_DIR/.env" "$APP_DIR/.env"
+            kubectl create namespace "$NAMESPACE" --dry-run=client -o yaml | kubectl apply -f -
 
-            echo "==> Starting PostgreSQL first and syncing service DB passwords..."
-            docker compose $COMPOSE_ARGS up -d --wait postgres
+            # 4. Optional GHCR pull secret (required if repository packages are private)
+            if [ -n "${GHCR_TOKEN:-}" ]; then
+              echo "==> Updating GHCR imagePullSecret..."
+              kubectl create secret docker-registry ghcr-pull-secret \
+                --namespace "$NAMESPACE" \
+                --docker-server=ghcr.io \
+                --docker-username=Sachintha-dilshan49 \
+                --docker-password="$GHCR_TOKEN" \
+                --dry-run=client -o yaml | kubectl apply -f -
+            fi
 
-            # init.sql uses dev passwords on first init; sync all service role passwords to GitHub Secrets
-            docker exec -i -e PGPASSWORD="$POSTGRES_PASSWORD" swiftdrop-postgres psql -U postgres \
+            # 5. Ensure Let's Encrypt ClusterIssuer exists if cert-manager is installed
+            if kubectl get crd clusterissuers.cert-manager.io >/dev/null 2>&1; then
+              echo "==> Applying cert-manager ClusterIssuer (letsencrypt-prod)..."
+              sed "s|REPLACE_WITH_ACME_EMAIL|${MAIL_USERNAME}|g" \
+                "$APP_DIR/deploy/helm/cert-manager-issuer.yaml" | kubectl apply -f -
+            else
+              echo "WARNING: cert-manager CRDs not found; TLS cert issuance skipped until cert-manager is installed."
+            fi
+
+            # 6. Install / upgrade SwiftDrop Helm release (secrets passed in memory via JSON stdin)
+            echo "==> Deploying SwiftDrop Helm chart (tag: ${IMAGE_TAG:-latest})..."
+            python3 - <<'PY' | helm upgrade --install swiftdrop "$CHART_DIR" \
+              --namespace "$NAMESPACE" \
+              -f "$CHART_DIR/values-prod.yaml" \
+              -f -
+            import json, os
+
+            payload = {
+                "global": {
+                    "image": {"tag": os.environ.get("IMAGE_TAG") or "latest"},
+                    **(
+                        {"imagePullSecrets": [{"name": "ghcr-pull-secret"}]}
+                        if os.environ.get("GHCR_TOKEN")
+                        else {}
+                    ),
+                },
+                "jwt": {
+                    "keyId": os.environ.get("JWT_KEY_ID") or "swiftdrop-prod-1",
+                    "issuer": os.environ.get("JWT_ISSUER") or "swiftdrop-auth",
+                },
+                "mail": {
+                    "fromEmail": os.environ.get("MAIL_FROM") or os.environ.get("MAIL_USERNAME", ""),
+                },
+                "secrets": {
+                    "internalApiToken": os.environ["INTERNAL_API_TOKEN"],
+                    "jwtPrivateKeyB64": os.environ["JWT_PRIVATE_KEY_B64"],
+                    "postgresPassword": os.environ["POSTGRES_PASSWORD"],
+                    "authDbPassword": os.environ["AUTH_DB_PASSWORD"],
+                    "pricingDbPassword": os.environ["PRICING_DB_PASSWORD"],
+                    "parcelDbPassword": os.environ["PARCEL_DB_PASSWORD"],
+                    "dispatchDbPassword": os.environ["DISPATCH_DB_PASSWORD"],
+                    "merchantDbPassword": os.environ["MERCHANT_DB_PASSWORD"],
+                    "notifDbPassword": os.environ["NOTIFICATION_DB_PASSWORD"],
+                    "rabbitmqUsername": os.environ["RABBITMQ_USERNAME"],
+                    "rabbitmqPassword": os.environ["RABBITMQ_PASSWORD"],
+                    "minioRootUser": os.environ["MINIO_ACCESS_KEY"],
+                    "minioRootPassword": os.environ["MINIO_SECRET_KEY"],
+                    "mailUsername": os.environ["MAIL_USERNAME"],
+                    "mailPassword": os.environ["MAIL_PASSWORD"],
+                    "aiGroqApiKey": os.environ["AI_GROQ_API_KEY"],
+                },
+            }
+            print(json.dumps(payload))
+            PY
+
+            # 7. Wait for Postgres & sync service role passwords (handles both fresh init and rotated secrets)
+            echo "==> Waiting for PostgreSQL StatefulSet..."
+            kubectl rollout status -n "$NAMESPACE" statefulset/postgres --timeout=180s
+            kubectl wait -n "$NAMESPACE" --for=condition=ready pod/postgres-0 --timeout=180s
+
+            echo "==> Syncing PostgreSQL service role passwords to GitHub Secrets..."
+            kubectl exec -n "$NAMESPACE" -i postgres-0 -- env PGPASSWORD="$POSTGRES_PASSWORD" psql -U postgres \
               -v auth_pw="$AUTH_DB_PASSWORD" \
               -v pricing_pw="$PRICING_DB_PASSWORD" \
               -v parcel_pw="$PARCEL_DB_PASSWORD" \
@@ -104,22 +188,23 @@ jobs:
             ALTER USER notif WITH PASSWORD :'notif_pw';
             SQL
 
-            echo "==> Building and starting full production stack..."
-            docker compose $COMPOSE_ARGS up -d --build --remove-orphans --wait --wait-timeout 420
+            # 8. Wait for infrastructure & microservice rollouts
+            echo "==> Waiting for deployments to become Ready..."
+            for dep in rabbitmq redis minio auth-service pricing-service parcel-service dispatch-service merchant-service notification-service api-gateway frontend; do
+              kubectl rollout status -n "$NAMESPACE" "deployment/$dep" --timeout=360s
+            done
 
-            echo "==> Verifying gateway and frontend..."
-            curl -sf http://127.0.0.1:8080/actuator/health
-            curl -sf http://127.0.0.1:3000/health
+            echo "==> Waiting for ai-assistant rollout (longer timeout for initial ONNX model download)..."
+            kubectl rollout status -n "$NAMESPACE" deployment/ai-assistant --timeout=420s
 
-            echo "==> Pruning unused Docker images..."
-            docker image prune -f
+            echo "==> Cluster status:"
+            kubectl get pods -n "$NAMESPACE" -o wide
+            kubectl get ingress -n "$NAMESPACE"
 
-            echo "==> Deploy complete:"
-            docker compose $COMPOSE_ARGS ps
+            echo "==> Deploy complete."
 
       - name: Notify on failure
         if: failure()
         run: |
-          echo "::error::Deployment to swiftdrop.space failed. Check the SSH step logs above."
-          echo "::error::SSH in and run: docker compose -f /opt/swiftdrop/deploy/compose/docker-compose.yml -f /opt/swiftdrop/deploy/compose/docker-compose.prod.yml -p swiftdrop ps"
-          echo "::error::And check logs: docker compose -f /opt/swiftdrop/deploy/compose/docker-compose.yml -f /opt/swiftdrop/deploy/compose/docker-compose.prod.yml -p swiftdrop logs --tail=50"
+          echo "::error::Kubernetes deployment to swiftdrop.space failed."
+          echo "::error::SSH into VPS and inspect: kubectl get pods -n swiftdrop && kubectl get events -n swiftdrop --sort-by=.lastTimestamp | tail -n 30"
