@@ -1,6 +1,6 @@
 # services/dispatch-service/Dockerfile
 # Stage 1: Build
-FROM eclipse-temurin:21-jdk-alpine AS builder
+FROM maven:3.9-eclipse-temurin-21-alpine AS builder
 WORKDIR /build
 
 # Copy Maven wrapper and root POM first (layer caching)
@@ -26,7 +26,7 @@ COPY services/dispatch-service/ services/dispatch-service/
 # Build only this module and its deps (common), skip tests
 # Maven downloads are cached across builds and shared by every service image; "locked" makes
 # parallel builds take turns, so a first build does not flood the network
-RUN --mount=type=cache,target=/root/.m2,sharing=locked chmod +x mvnw && ./mvnw -pl services/dispatch-service -am package -DskipTests -q
+RUN --mount=type=cache,target=/root/.m2,sharing=locked mvn -B -s .mvn/settings.xml -Dmaven.artifact.threads=10 -pl services/dispatch-service -am package -DskipTests -q
 
 # Stage 2: Runtime
 FROM eclipse-temurin:21-jre-alpine AS runtime
