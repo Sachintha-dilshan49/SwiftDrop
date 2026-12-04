@@ -7,6 +7,9 @@ metadata:
 data:
   SPRING_PROFILES_ACTIVE: {{ .Values.global.springProfile | default "docker" | quote }}
   JWT_JWK_SET_URI: "http://auth-service:8081/.well-known/jwks.json"
+  JWT_KEY_ID: {{ .Values.jwt.keyId | default "swiftdrop-auth-1" | quote }}
+  JWT_ISSUER: {{ .Values.jwt.issuer | default "swiftdrop-auth" | quote }}
+
   AUTH_SERVICE_URL: "http://auth-service:8081"
   PRICING_SERVICE_URL: "http://pricing-service:8082"
   PARCEL_SERVICE_URL: "http://parcel-service:8083"
@@ -15,7 +18,7 @@ data:
   NOTIFICATION_SERVICE_URL: "http://notification-service:8086"
   AI_ASSISTANT_URL: "http://ai-assistant:8087"
   GATEWAY_URL: "http://api-gateway:8080"
-  
+
   # Infrastructure
   POSTGRES_HOST: "postgres"
   POSTGRES_PORT: "5432"
@@ -24,9 +27,25 @@ data:
   REDIS_HOST: "redis"
   REDIS_PORT: "6379"
   MINIO_ENDPOINT: "http://minio:9000"
-  MINIO_BUCKET: "delivery-proofs"
-  MAIL_HOST: "mailpit"
-  MAIL_PORT: "1025"
+  MINIO_BUCKET_DELIVERY_PROOFS: "delivery-proofs"
+
+  # Mail (Mailpit in local dev, Gmail SMTP in prod)
+  MAIL_HOST: {{ .Values.mail.host | default "mailpit" | quote }}
+  MAIL_PORT: {{ .Values.mail.port | default "1025" | quote }}
+  MAIL_SMTP_AUTH: {{ .Values.mail.smtpAuth | default "false" | quote }}
+  MAIL_SMTP_STARTTLS: {{ .Values.mail.smtpStarttls | default "false" | quote }}
+  AUTH_FROM_EMAIL: {{ .Values.mail.fromEmail | default "noreply@swiftdrop.lk" | quote }}
+  NOTIFICATION_FROM_EMAIL: {{ .Values.mail.fromEmail | default "noreply@swiftdrop.lk" | quote }}
+  MANAGEMENT_HEALTH_MAIL_ENABLED: {{ .Values.mail.healthCheckEnabled | default "true" | quote }}
+
+  # Frontend / Domain links
+  AUTH_PASSWORD_RESET_URL: {{ .Values.app.passwordResetUrl | default "http://localhost:3000/reset-password" | quote }}
+  TRACKING_BASE_URL: {{ .Values.app.trackingBaseUrl | default "http://localhost:3000/track" | quote }}
+
+  # AI Assistant
+  AI_DEFAULT_MODEL: {{ .Values.ai.defaultModel | default "groq" | quote }}
+  AI_GROQ_MODEL: {{ .Values.ai.groqModel | default "openai/gpt-oss-120b" | quote }}
+  AI_OPENAI_ENABLED: {{ .Values.ai.openaiEnabled | default "false" | quote }}
 
   # Database URLs per service
   AUTH_DB_URL: "jdbc:postgresql://postgres:5432/auth_db"
@@ -36,10 +55,10 @@ data:
   MERCHANT_DB_URL: "jdbc:postgresql://postgres:5432/merchant_db"
   NOTIFICATION_DB_URL: "jdbc:postgresql://postgres:5432/notification_db"
 
-  # Service Database Users
+  # Service Database Users (must match init.sql & service application.yml)
   AUTH_DB_USER: "auth"
   PRICING_DB_USER: "pricing"
   PARCEL_DB_USER: "parcel"
   DISPATCH_DB_USER: "dispatch"
   MERCHANT_DB_USER: "merchant"
-  NOTIFICATION_DB_USER: "notification"
+  NOTIFICATION_DB_USERNAME: "notif"

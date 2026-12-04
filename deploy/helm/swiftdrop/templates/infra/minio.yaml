@@ -1,4 +1,19 @@
 {{- if .Values.infrastructure.standalone }}
+{{- if .Values.infrastructure.minio.persistence.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: minio-data
+  labels:
+    app.kubernetes.io/name: minio
+    {{- include "swiftdrop.labels" . | nindent 4 }}
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: {{ .Values.infrastructure.minio.persistence.storageSize | default "5Gi" | quote }}
+---
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -8,6 +23,10 @@ metadata:
     {{- include "swiftdrop.labels" . | nindent 4 }}
 spec:
   replicas: 1
+  {{- if .Values.infrastructure.minio.persistence.enabled }}
+  strategy:
+    type: Recreate
+  {{- end }}
   selector:
     matchLabels:
       app.kubernetes.io/name: minio
@@ -22,7 +41,10 @@ spec:
           imagePullPolicy: IfNotPresent
           env:
             - name: MINIO_ROOT_USER
-              value: "minioadmin"
+              valueFrom:
+                secretKeyRef:
+                  name: swiftdrop-secrets
+                  key: minio-root-user
             - name: MINIO_ROOT_PASSWORD
               valueFrom:
                 secretKeyRef:
@@ -31,12 +53,17 @@ spec:
             - name: MINIO_DEFAULT_BUCKETS
               value: "delivery-proofs:download"
             - name: MINIO_BROWSER
-              value: "on"
+              value: {{ .Values.infrastructure.minio.browser | default "on" | quote }}
           ports:
             - containerPort: 9000
               name: s3
             - containerPort: 9001
               name: console
+          {{- if .Values.infrastructure.minio.persistence.enabled }}
+          volumeMounts:
+            - name: minio-data
+              mountPath: /bitnami/minio/data
+          {{- end }}
           readinessProbe:
             httpGet:
               path: /minio/health/live
@@ -56,6 +83,12 @@ spec:
             limits:
               cpu: 500m
               memory: 512Mi
+      {{- if .Values.infrastructure.minio.persistence.enabled }}
+      volumes:
+        - name: minio-data
+          persistentVolumeClaim:
+            claimName: minio-data
+      {{- end }}
 ---
 apiVersion: v1
 kind: Service

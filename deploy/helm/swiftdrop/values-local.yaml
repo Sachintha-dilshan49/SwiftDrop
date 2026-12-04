@@ -1,14 +1,23 @@
 # deploy/helm/swiftdrop/values-local.yaml
 # Override for local Minikube / lightweight Kubernetes clusters
 
+app:
+  passwordResetUrl: "http://swiftdrop.local/reset-password"
+  trackingBaseUrl: "http://swiftdrop.local/track"
+
 ingress:
   enabled: true
   className: nginx
   host: swiftdrop.local
+  cors:
+    enabled: true
+    allowOrigin: "*"
+  tls:
+    enabled: false
 
 secrets:
   internalApiToken: "swiftdrop-internal-secret-token-change-in-production"
-  # Demo RS256 keys for local cluster runs
+  # Demo RS256 keys for local cluster runs only (replace with PKCS#8 key generated via openssl if testing auth locally)
   jwtPrivateKeyB64: "LS0tLS1CRUdJTiBSU0EgUFJJVkFURSBLRVktLS0tLQpNSUlFcFFJQkFBS0NBUUVBNXp6T...demo"
   jwtPublicKeyB64: "LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0KTUlJQklqQU5CZ2txaGtpRzl3MEJBUUV...demo"
   postgresPassword: "postgres"
@@ -18,10 +27,13 @@ secrets:
   dispatchDbPassword: "dispatch_pass"
   merchantDbPassword: "merchant_pass"
   notifDbPassword: "notif_pass"
+  rabbitmqUsername: "guest"
   rabbitmqPassword: "guest"
+  minioRootUser: "minioadmin"
   minioRootPassword: "minioadmin"
 
 apiGateway:
+  corsAllowedOrigins: "http://swiftdrop.local,http://localhost:3000"
   resources:
     requests:
       cpu: 50m

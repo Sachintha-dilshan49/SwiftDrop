@@ -1,0 +1,165 @@
+# deploy/helm/swiftdrop/values-prod.yaml
+# Production overrides for AWS Lightsail 8 GB RAM VPS (k3s + nginx-ingress + cert-manager)
+# Domain: https://swiftdrop.space
+#
+# All secrets (DB passwords, JWT key, INTERNAL_API_TOKEN, RabbitMQ, MinIO, Gmail App Password, Groq key)
+# are injected at deploy time via GitHub Actions in memory (`helm upgrade -f values-prod.yaml -f -`).
+# Do NOT put real secrets in this file.
+
+global:
+  image:
+    registry: ghcr.io/sachintha-dilshan49
+    tag: latest
+    pullPolicy: Always
+  springProfile: docker
+
+infrastructure:
+  standalone: true
+  postgres:
+    storageSize: 10Gi
+  rabbitmq:
+    persistence:
+      enabled: true
+      storageSize: 2Gi
+  minio:
+    browser: "off"
+    persistence:
+      enabled: true
+      storageSize: 10Gi
+    initJob:
+      enabled: false
+  # Mailpit completely disabled in production; Gmail SMTP replaces it cleanly
+  mailpit:
+    enabled: false
+
+jwt:
+  keyId: "swiftdrop-prod-1"
+  issuer: "swiftdrop-auth"
+
+mail:
+  host: "smtp.gmail.com"
+  port: "587"
+  smtpAuth: "true"
+  smtpStarttls: "true"
+  # Keep false so Gmail SMTP transient blips or rate limits never fail pod readiness probes
+  healthCheckEnabled: "false"
+
+app:
+  passwordResetUrl: "https://swiftdrop.space/reset-password"
+  trackingBaseUrl: "https://swiftdrop.space/track"
+
+ai:
+  defaultModel: "groq"
+  groqModel: "openai/gpt-oss-120b"
+  openaiEnabled: "false"
+
+ingress:
+  enabled: true
+  className: nginx
+  host: "swiftdrop.space"
+  extraHosts:
+    - "www.swiftdrop.space"
+  # Let api-gateway handle CORS cleanly to avoid duplicate Access-Control-Allow-Origin headers
+  cors:
+    enabled: false
+  sslRedirect: true
+  tls:
+    enabled: true
+    secretName: "swiftdrop-tls"
+    clusterIssuer: "letsencrypt-prod"
+
+# ─── Tuned for 8 GB Lightsail VPS (total pod requests ~3.0 Gi / 8 Gi) ────────
+
+apiGateway:
+  corsAllowedOrigins: "https://swiftdrop.space,https://www.swiftdrop.space"
+  javaToolOptions: "-Xms64m -Xmx256m -XX:+UseG1GC -XX:MaxGCPauseMillis=200"
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 750m
+      memory: 512Mi
+
+authService:
+  googleEnabled: "false"
+  javaToolOptions: "-Xms64m -Xmx256m -XX:+UseG1GC"
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 750m
+      memory: 512Mi
+
+pricingService:
+  javaToolOptions: "-Xms48m -Xmx192m -XX:+UseG1GC"
+  resources:
+    requests:
+      cpu: 75m
+      memory: 192Mi
+    limits:
+      cpu: 500m
+      memory: 384Mi
+
+parcelService:
+  javaToolOptions: "-Xms64m -Xmx256m -XX:+UseG1GC"
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 750m
+      memory: 512Mi
+
+dispatchService:
+  javaToolOptions: "-Xms64m -Xmx256m -XX:+UseG1GC"
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 750m
+      memory: 512Mi
+
+merchantService:
+  javaToolOptions: "-Xms64m -Xmx256m -XX:+UseG1GC"
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 750m
+      memory: 512Mi
+
+notificationService:
+  javaToolOptions: "-Xms48m -Xmx192m -XX:+UseG1GC"
+  resources:
+    requests:
+      cpu: 75m
+      memory: 192Mi
+    limits:
+      cpu: 500m
+      memory: 384Mi
+
+aiAssistant:
+  javaToolOptions: "-Xms128m -Xmx768m -XX:+UseG1GC"
+  persistence:
+    enabled: true
+    storageSize: 1Gi
+  resources:
+    requests:
+      cpu: 200m
+      memory: 512Mi
+    limits:
+      cpu: 1500m
+      memory: 1536Mi
+
+frontend:
+  resources:
+    requests:
+      cpu: 25m
+      memory: 32Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi

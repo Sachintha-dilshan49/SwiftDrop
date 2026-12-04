@@ -1,4 +1,19 @@
 {{- if .Values.infrastructure.standalone }}
+{{- if .Values.infrastructure.rabbitmq.persistence.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: rabbitmq-data
+  labels:
+    app.kubernetes.io/name: rabbitmq
+    {{- include "swiftdrop.labels" . | nindent 4 }}
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: {{ .Values.infrastructure.rabbitmq.persistence.storageSize | default "2Gi" | quote }}
+---
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -8,6 +23,10 @@ metadata:
     {{- include "swiftdrop.labels" . | nindent 4 }}
 spec:
   replicas: 1
+  {{- if .Values.infrastructure.rabbitmq.persistence.enabled }}
+  strategy:
+    type: Recreate
+  {{- end }}
   selector:
     matchLabels:
       app.kubernetes.io/name: rabbitmq
@@ -22,7 +41,10 @@ spec:
           imagePullPolicy: IfNotPresent
           env:
             - name: RABBITMQ_DEFAULT_USER
-              value: "guest"
+              valueFrom:
+                secretKeyRef:
+                  name: swiftdrop-secrets
+                  key: rabbitmq-username
             - name: RABBITMQ_DEFAULT_PASS
               valueFrom:
                 secretKeyRef:
@@ -33,6 +55,11 @@ spec:
               name: amqp
             - containerPort: 15672
               name: management
+          {{- if .Values.infrastructure.rabbitmq.persistence.enabled }}
+          volumeMounts:
+            - name: rabbitmq-data
+              mountPath: /var/lib/rabbitmq
+          {{- end }}
           readinessProbe:
             exec:
               command: ["rabbitmq-diagnostics", "-q", "ping"]
@@ -50,6 +77,12 @@ spec:
             limits:
               cpu: 500m
               memory: 512Mi
+      {{- if .Values.infrastructure.rabbitmq.persistence.enabled }}
+      volumes:
+        - name: rabbitmq-data
+          persistentVolumeClaim:
+            claimName: rabbitmq-data
+      {{- end }}
 ---
 apiVersion: v1
 kind: Service
