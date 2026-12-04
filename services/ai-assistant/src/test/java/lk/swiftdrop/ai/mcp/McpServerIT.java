@@ -9,6 +9,7 @@ import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMoc
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -46,6 +47,7 @@ class McpServerIT {
 
     @DynamicPropertySource
     static void gatewayUrl(DynamicPropertyRegistry registry) {
+        registry.add("swiftdrop.mcp.public-base-url", () -> "https://swiftdrop.test/");
         registry.add("swiftdrop.gateway.base-url", gateway::baseUrl);
     }
 
@@ -77,7 +79,23 @@ class McpServerIT {
         mockMvc.perform(post("/mcp").contentType(MediaType.APPLICATION_JSON)
                         .accept(MediaType.APPLICATION_JSON, MediaType.TEXT_EVENT_STREAM)
                         .content(initialize()))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                // MCP clients find SwiftDrop's sign-in from this header (RFC 9728, ADR-013)
+                .andExpect(header().string("WWW-Authenticate", Matchers.containsString(
+                        "resource_metadata=\"https://swiftdrop.test/.well-known/oauth-protected-resource/mcp\"")))
+                .andExpect(jsonPath("$.status").value(401));
+    }
+
+    @Test
+    void protectedResourceMetadataNamesSwiftDropSignInWithoutToken() throws Exception {
+        for (String path : List.of("/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-protected-resource")) {
+            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.resource").value("https://swiftdrop.test/mcp"))
+                    .andExpect(jsonPath("$.authorization_servers[0]").value("https://swiftdrop.test"))
+                    .andExpect(jsonPath("$.bearer_methods_supported[0]").value("header"))
+                    .andExpect(jsonPath("$.scopes_supported[0]").value("mcp"));
+        }
     }
 
     @Test

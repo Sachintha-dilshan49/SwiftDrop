@@ -69,8 +69,22 @@ spec:
                 name: api-gateway
                 port:
                   number: 8080
-          # MCP clients (ai-assistant tools); the gateway checks the JWT
+          # MCP clients (ai-assistant tools) and their sign-in discovery (ADR-013)
           - path: /mcp
+            pathType: Prefix
+            backend:
+              service:
+                name: api-gateway
+                port:
+                  number: 8080
+          - path: /.well-known/oauth-protected-resource
+            pathType: Prefix
+            backend:
+              service:
+                name: api-gateway
+                port:
+                  number: 8080
+          - path: /.well-known/oauth-authorization-server
             pathType: Prefix
             backend:
               service:
@@ -109,8 +123,22 @@ spec:
                 name: api-gateway
                 port:
                   number: 8080
-          # MCP clients (ai-assistant tools); the gateway checks the JWT
+          # MCP clients (ai-assistant tools) and their sign-in discovery (ADR-013)
           - path: /mcp
+            pathType: Prefix
+            backend:
+              service:
+                name: api-gateway
+                port:
+                  number: 8080
+          - path: /.well-known/oauth-protected-resource
+            pathType: Prefix
+            backend:
+              service:
+                name: api-gateway
+                port:
+                  number: 8080
+          - path: /.well-known/oauth-authorization-server
             pathType: Prefix
             backend:
               service:

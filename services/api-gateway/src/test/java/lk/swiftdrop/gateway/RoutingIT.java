@@ -41,7 +41,10 @@ class RoutingIT extends AbstractGatewayIT {
                 Arguments.of("/api/v1/admin/webhook-deliveries", "notification"),
                 Arguments.of("/api/v1/assistant/chat", "assistant"),
                 Arguments.of("/api/v1/assistant/models", "assistant"),
-                Arguments.of("/mcp", "assistant"));
+                Arguments.of("/mcp", "assistant"),
+                Arguments.of("/.well-known/oauth-protected-resource/mcp", "assistant"),
+                Arguments.of("/.well-known/oauth-authorization-server", "auth"),
+                Arguments.of("/oauth2/authorize?response_type=code&client_id=c", "auth"));
     }
 
     @ParameterizedTest(name = "{0} -> {1}")

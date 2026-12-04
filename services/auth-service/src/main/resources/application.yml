@@ -67,6 +67,11 @@ swiftdrop:
   # Demo staff accounts (admin, dispatcher, courier); off unless a password is set. Local and demo use only.
   demo-accounts:
     password: ${AUTH_DEMO_ACCOUNTS_PASSWORD:}
+  # Sign-in for MCP clients such as Claude (ADR-013). issuer = public address of SwiftDrop.
+  oauth:
+    issuer: ${PUBLIC_BASE_URL:http://localhost:3000}
+    access-token-ttl: ${AUTH_MCP_ACCESS_TOKEN_TTL:1h}
+    refresh-token-ttl: ${AUTH_MCP_REFRESH_TOKEN_TTL:30d}
   password-reset:
     reset-url: ${AUTH_PASSWORD_RESET_URL:http://localhost:3000/reset-password}
     from-email: ${AUTH_FROM_EMAIL:noreply@swiftdrop.lk}

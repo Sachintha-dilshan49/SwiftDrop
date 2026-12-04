@@ -120,3 +120,20 @@ Supersedes ADR-007 (the version line only; the rest of ADR-007 still applies).
 - Any new runtime dependency needs a new ADR.
 
 **Consequences.** Less to learn and nothing to migrate. More hand-written code for routing, caching and validation; it lives in shared modules (`src/routes/`, `src/api/`, `src/hooks/`, `src/lib/`) so each piece is written once.
+
+## ADR-013 · "Sign in with SwiftDrop" for MCP clients (OAuth 2.1) · Accepted · 2026-12-04
+
+**Context.** ai-assistant exposes its tools over MCP at `/mcp`. Until now a client needed a SwiftDrop access token pasted into its configuration, and that token expires after 15 minutes. Real users cannot do that, and Claude's "Add custom connector" only works with servers that follow the MCP authorization specification: OAuth 2.1 with discovery (RFC 9728 and RFC 8414), dynamic client registration (RFC 7591) and PKCE.
+
+**Decision.** auth-service becomes an OAuth 2.1 authorization server with Spring Security's authorization server (`spring-boot-starter-security-oauth2-authorization-server`, part of Spring Security 7.1, no extra version to manage). The issuer is the public address (`PUBLIC_BASE_URL`, `https://swiftdrop.space` in production).
+
+- **Discovery.** `/mcp` answers 401 with `WWW-Authenticate: Bearer resource_metadata=".../.well-known/oauth-protected-resource/mcp"`. ai-assistant serves that document, naming auth-service as the authorization server. auth-service serves `/.well-known/oauth-authorization-server`.
+- **Clients.** Open dynamic registration at `/oauth2/register`. Every registered client gets: authorization code with PKCE, the user's consent, the `mcp` scope, and refresh tokens that rotate on every use. That includes public clients without a secret, which OAuth 2.1 allows.
+- **People.** Sign-in and consent are two server-rendered pages in auth-service (`/oauth2/login`, `/oauth2/consent`), with email or mobile and password like the app.
+- **Tokens.** Access tokens are JWTs signed with the existing key, with the same issuer, subject (user id) and `roles` claim as the app's own tokens, plus audience `<PUBLIC_BASE_URL>/mcp`. Every service accepts them unchanged, and the tools keep calling the API as the user.
+- **Storage.** Clients, authorizations and consents live in `auth_db` (migration V6). The gateway routes `/oauth2/**` and the two `/.well-known/oauth-*` documents, and leaves the token check on `/mcp` to ai-assistant so the 401 keeps the header. The Ingress and the frontend's nginx route the same paths.
+
+**Consequences.**
+- **What users do:** paste `https://swiftdrop.space/mcp` into Claude (or any MCP client), sign in once, click Allow. The connection renews by itself for 30 days of inactivity.
+- **Risks:** open registration lets anyone register a client, so the consent page names the app and where it returns to, and tokens can only read. Google-only accounts need to set a password ("Forgot password?") to connect. Sign-in sessions live in auth-service's memory, which is fine with one replica; more replicas need sticky sessions or a shared session store.
+- **Token passthrough:** the tools forward the user's token to SwiftDrop's own APIs. That is acceptable within one trust domain, but a token issued for `/mcp` is also valid on the other services. A later step is token exchange, or an audience check per service.

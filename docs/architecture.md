@@ -148,13 +148,13 @@ All public routes are prefixed `/api/v1` and go through the gateway. The excepti
 
 | Service | Endpoints |
 |---|---|
-| auth | `POST /auth/signup` · `POST /auth/login` (email or mobile number) · `POST /auth/refresh` · `POST /auth/logout` · `GET /oauth2/authorization/google` and `GET /login/oauth2/code/google` (no `/api/v1` prefix, only when `AUTH_GOOGLE_ENABLED=true`) · `POST /auth/token` (exchange one-time code) · `POST /auth/password/forgot` (always 202; emails a 30-minute single-use link to `users.password_reset_email`, else the account email) · `POST /auth/password/reset` (token + new password; revokes refresh tokens) · `GET, PATCH /admin/users` · internal `GET /.well-known/jwks.json` (no `/api/v1` prefix) · internal `GET /internal/users/{id}/contact` |
+| auth | `POST /auth/signup` · `POST /auth/login` (email or mobile number) · `POST /auth/refresh` · `POST /auth/logout` · `GET /oauth2/authorization/google` and `GET /login/oauth2/code/google` (no `/api/v1` prefix, only when `AUTH_GOOGLE_ENABLED=true`) · `POST /auth/token` (exchange one-time code) · `POST /auth/password/forgot` (always 202; emails a 30-minute single-use link to `users.password_reset_email`, else the account email) · `POST /auth/password/reset` (token + new password; revokes refresh tokens) · `GET, PATCH /admin/users` · internal `GET /.well-known/jwks.json` (no `/api/v1` prefix) · MCP sign-in (ADR-013, no `/api/v1` prefix): `GET /.well-known/oauth-authorization-server`, `POST /oauth2/register`, `GET, POST /oauth2/authorize`, `POST /oauth2/token`, `GET, POST /oauth2/login`, `GET /oauth2/consent` · internal `GET /internal/users/{id}/contact` |
 | pricing | `GET /pricing/estimate?pickupZone&dropoffZone&weightKg&size&speed&promoCode` (public) · `GET /pricing/zones` (public) · CRUD `/admin/zones` (`DELETE` sets the zone inactive) · `GET /admin/pricing-rules`, `PUT /admin/pricing-rules/{id}` · CRUD `/admin/promo-codes` · internal `POST /internal/pricing/quote` (rules in [§8](#8-pricing)) |
 | parcel | `POST /parcels` · `GET /parcels` (mine) · `GET /parcels/{id}` · `GET /parcels/{id}/receipt` (PDF) · `GET /track/{trackingNo}` (public) · `GET /track/{trackingNo}/stream` (SSE, public) · internal `POST /internal/parcels` · internal `PATCH /internal/parcels/{id}/status` · internal `GET /internal/parcels/{id}/contacts` |
 | dispatch | `GET /dispatch/unassigned` · `POST /dispatch/assignments` · `GET /dispatch/workload` · `GET /reports/daily?from&to` · `GET /courier/deliveries/today` · `GET /courier/deliveries/{id}` (own only) · `POST /courier/deliveries/{id}/status` (multipart, optional photo) |
 | merchant | `POST /merchants/register` · `GET /merchants/me` · `GET /admin/merchants?status=PENDING` · `PATCH /admin/merchants/{id}/approve` · `PATCH /admin/merchants/{id}/reject` · `POST, GET /merchants/me/api-keys` · `DELETE /merchants/me/api-keys/{id}` · `GET, PUT /merchants/me/webhook` · `POST /merchant-api/orders` (X-API-Key, full path `/api/v1/merchant-api/orders`) · `GET /merchants/me/orders` · `GET /merchants/me/orders/{id}` · internal `GET /internal/merchants/{id}/webhook` |
 | notification | `GET /admin/webhook-deliveries` · `POST /admin/webhook-deliveries/{id}/replay` |
-| ai-assistant | `POST /assistant/chat` · `POST /assistant/chat/stream` (SSE) · `GET /assistant/models` · `DELETE /assistant/conversations/{id}` · MCP endpoint `/mcp` (tools: `track_parcel`, `estimate_fee`, `my_parcels`, `search_help_articles`) |
+| ai-assistant | `POST /assistant/chat` · `POST /assistant/chat/stream` (SSE) · `GET /assistant/models` · `DELETE /assistant/conversations/{id}` · MCP endpoint `/mcp` (401 carries `resource_metadata`; `GET /.well-known/oauth-protected-resource/mcp` is public, ADR-013) (tools: `track_parcel`, `estimate_fee`, `my_parcels`, `search_help_articles`) |
 
 Each service publishes its OpenAPI spec at `/v3/api-docs`; the gateway aggregates them in Swagger UI.
 
@@ -210,7 +210,7 @@ The gateway does **not** contain business logic or ownership checks (those are i
 | `REDIS_HOST`, `REDIS_PORT` | `localhost`, `6379` | Rate-limiter store |
 | `GATEWAY_CORS_ALLOWED_ORIGINS` | `http://localhost:3000,http://localhost:5173` | Allowed SPA origins, comma-separated |
 | `GATEWAY_HTTP_CONNECT_TIMEOUT_MS` | `2000` | Connect timeout to services |
-| `GATEWAY_HTTP_RESPONSE_TIMEOUT` | `10s` | Response timeout (not the tracking SSE route; 2 minutes on the assistant's chat and `/mcp` routes) |
+| `GATEWAY_HTTP_RESPONSE_TIMEOUT` | `30s` | Response timeout (not the tracking SSE route; 2 minutes on the assistant's chat and `/mcp` routes) |
 | `GATEWAY_MERCHANT_RATE_LIMIT_REPLENISH`, `GATEWAY_MERCHANT_RATE_LIMIT_BURST` | `10`, `20` | Merchant API: tokens per second and burst, per key |
 | `GATEWAY_ESTIMATE_RATE_LIMIT_REPLENISH`, `GATEWAY_ESTIMATE_RATE_LIMIT_BURST` | `5`, `20` | Fee estimate: tokens per second and burst, per client IP |
 | `GATEWAY_ASSISTANT_RATE_LIMIT_REPLENISH`, `GATEWAY_ASSISTANT_RATE_LIMIT_BURST`, `GATEWAY_ASSISTANT_RATE_LIMIT_TOKENS_PER_MESSAGE` | `1`, `30`, `6` | Assistant chat, per signed-in user: 5 messages at once, then one every 6 seconds |
@@ -476,6 +476,14 @@ Sequence diagrams for these are in [`diagrams/sequence/`](diagrams/sequence/) an
 2. User signs in with Google; Google redirects back to `/login/oauth2/code/google` (also forwarded unchanged) with an authorization code.
 3. auth-service validates Google's response, finds or creates/links the user (role CUSTOMER), and creates a hashed, two-minute, single-use login code.
 4. Browser is redirected to the configured SPA callback with the one-time code; SPA calls `POST /api/v1/auth/token` to exchange it for our JWT and refresh token.
+
+### 10.5 Connect an AI app over MCP ("Sign in with SwiftDrop", ADR-013)
+
+1. The user adds `https://swiftdrop.space/mcp` in their AI app (e.g. Claude → *Add custom connector*). The app calls `/mcp` and gets 401 with `WWW-Authenticate: Bearer resource_metadata=".../.well-known/oauth-protected-resource/mcp"`.
+2. The app reads that document (ai-assistant) and then `/.well-known/oauth-authorization-server` (auth-service), and registers itself at `POST /oauth2/register`.
+3. The browser opens `/oauth2/authorize` with PKCE. The user signs in on `/oauth2/login`, sees `/oauth2/consent` naming the app and what it can do, and clicks Allow.
+4. The app exchanges the code at `/oauth2/token` for a 1-hour access token (same claims as the app's tokens, audience `/mcp`) and a 30-day refresh token that rotates on each use.
+5. Tool calls on `/mcp` carry the token; the tools call the API as the user, so every role and ownership check still applies.
 
 ## 11. Design patterns
 
