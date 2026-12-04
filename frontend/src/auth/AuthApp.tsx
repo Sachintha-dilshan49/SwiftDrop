@@ -33,6 +33,7 @@ import { navigate, usePath } from "../routes/router";
 import { resolveRoute } from "../routes/routes";
 import { MerchantDashboardPage } from "../features/merchant/MerchantDashboardPage";
 import { AdminMerchantsPage } from "../features/merchant/AdminMerchantsPage";
+import { AdminUsersPage } from "../features/admin/AdminUsersPage";
 import { MerchantRegisterPage } from "../features/merchant/MerchantRegisterPage";
 import { PendingApprovalPage } from "../features/merchant/PendingApprovalPage";
 import { ForgotPasswordPage, ResetPasswordPage } from "./PasswordResetPages";
@@ -51,7 +52,12 @@ function roleScreen(role: DashboardRole, token: string, roles: string[]) {
     case "MERCHANT":
       return <MerchantDashboardPage token={token} />;
     case "ADMIN":
-      return <AdminMerchantsPage adminToken={token} />;
+      return (
+        <>
+          <AdminMerchantsPage adminToken={token} />
+          <AdminUsersPage adminToken={token} />
+        </>
+      );
     default:
       return null;
   }

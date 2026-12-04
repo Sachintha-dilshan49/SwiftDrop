@@ -1,0 +1,18 @@
+.admin-users { margin-top: 32px; }
+.admin-users-head { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between; margin-bottom: 14px; }
+.admin-users-head h2 { margin: 0 0 4px; }
+.admin-users-lead { margin: 0; color: var(--muted); font-size: 14px; }
+.admin-users-head input { min-height: 40px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; font: inherit; width: min(280px, 100%); }
+.admin-users-table-wrap { overflow-x: auto; background: #fff; border: 1px solid var(--line); border-radius: 14px; }
+.admin-users-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.admin-users-table th, .admin-users-table td { padding: 12px 14px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.admin-users-table th { font-size: 12px; color: var(--muted); }
+.admin-users-pill { display: inline-block; margin: 2px 4px 2px 0; padding: 3px 9px; border-radius: 12px; background: #fff0e5; color: #80502e; font-size: 12px; font-weight: 600; }
+.admin-users-status.is-active { color: #197c52; font-weight: 600; }
+.admin-users-status.is-suspended, .admin-users-status.is-disabled { color: #b42318; font-weight: 600; }
+.admin-users-roles { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 12px; }
+.admin-users-roles label { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; }
+.admin-users-actions { white-space: nowrap; text-align: right; }
+.admin-users-actions .button + .button { margin-left: 8px; }
+.admin-users-paging { display: flex; gap: 12px; align-items: center; justify-content: flex-end; margin-top: 12px; font-size: 14px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
