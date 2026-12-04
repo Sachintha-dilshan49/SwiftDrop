@@ -72,6 +72,8 @@ const endpoints: Endpoint[] = [
   { method: 'GET', path: '/track/SD-ZZZZ-ZZZZ', allowed: PUBLIC },
   // dispatch-service
   { method: 'GET', path: '/dispatch/unassigned', allowed: ['DISPATCHER', 'ADMIN'] },
+  { method: 'GET', path: '/dispatch/finished?days=7', allowed: ['DISPATCHER', 'ADMIN'] },
+  { method: 'GET', path: `/dispatch/finished/${id}/proof`, allowed: ['DISPATCHER', 'ADMIN'] },
   {
     method: 'POST',
     path: '/dispatch/assignments',

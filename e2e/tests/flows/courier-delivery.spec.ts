@@ -160,6 +160,14 @@ test('courierMarksADeliveryFailedWithAReason', async ({ request }) => {
     (d) => d.assignmentId === assignment.id && d.status !== 'FAILED',
   );
   expect(active).toEqual([]);
+
+  // The dispatcher sees the failed delivery and the courier's reason, to follow it up
+  const finished = await request.get(`${API}/dispatch/finished?days=1&failedOnly=true`, { headers: bearer(dispatch) });
+  await expectStatus(finished, 200, 'finished deliveries');
+  const row = ((await finished.json()) as { assignmentId: string; outcome: string; failureReason: string }[]).find(
+    (d) => d.assignmentId === assignment.id,
+  );
+  expect(row).toMatchObject({ outcome: 'FAILED', failureReason: 'Nobody home' });
 });
 
 test('proofPhotoMustBeAnImage', async ({ request }) => {
