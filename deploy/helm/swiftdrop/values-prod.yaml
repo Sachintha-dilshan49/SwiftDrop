@@ -45,6 +45,7 @@ mail:
   healthCheckEnabled: "false"
 
 app:
+  publicBaseUrl: "https://swiftdrop.space"
   passwordResetUrl: "https://swiftdrop.space/reset-password"
   trackingBaseUrl: "https://swiftdrop.space/track"
 

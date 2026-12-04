@@ -27,4 +27,9 @@ public interface AssignmentRepository extends JpaRepository<Assignment, UUID> {
             """)
     List<Assignment> findDayList(@Param("courierId") UUID courierId,
             @Param("active") Collection<AssignmentStatus> active, @Param("since") Instant since);
+
+    /** Delivered or failed since {@code since}, newest first. */
+    @Query("select a from Assignment a where a.status in :statuses and a.updatedAt >= :since order by a.updatedAt desc")
+    List<Assignment> findFinishedSince(@Param("statuses") Collection<AssignmentStatus> statuses,
+            @Param("since") java.time.Instant since, org.springframework.data.domain.Pageable page);
 }

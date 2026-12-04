@@ -8,6 +8,7 @@ import {
   getParcel,
   signup,
   tinyPng,
+  sriLankaToday,
   type Session,
 } from '../../src/api';
 import { admin, courier, dispatcher, type Courier } from '../../src/actors';
@@ -28,7 +29,7 @@ async function assign(request: APIRequestContext, dispatcherSession: Session, pa
 }
 
 async function dailyTotals(request: APIRequestContext, dispatcherSession: Session) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = sriLankaToday();
   const response = await request.get(`${API}/reports/daily`, {
     headers: bearer(dispatcherSession),
     params: { from: today, to: today },
@@ -71,7 +72,7 @@ test('courierDeliversAParcelAndEveryoneIsTold', async ({ request }) => {
   ).toBe(403);
 
   // Status machine: no skipping ahead
-  expect((await courierUpdate(request, rider.session, assignment.id, 'DELIVERED')).status()).toBe(409);
+  expect((await courierUpdate(request, rider.session, assignment.id, 'DELIVERED', { photo: tinyPng })).status()).toBe(409);
 
   // The happy path, with a proof photo on pickup
   await expectStatus(
@@ -88,7 +89,7 @@ test('courierDeliversAParcelAndEveryoneIsTold', async ({ request }) => {
   // FAILED needs a reason
   expect((await courierUpdate(request, rider.session, assignment.id, 'FAILED')).status()).toBe(400);
   await expectStatus(
-    await courierUpdate(request, rider.session, assignment.id, 'DELIVERED', { recipientName: 'E2E Recipient' }),
+    await courierUpdate(request, rider.session, assignment.id, 'DELIVERED', { recipientName: 'E2E Recipient', photo: tinyPng }),
     200,
     'DELIVERED',
   );
@@ -160,6 +161,14 @@ test('courierMarksADeliveryFailedWithAReason', async ({ request }) => {
     (d) => d.assignmentId === assignment.id && d.status !== 'FAILED',
   );
   expect(active).toEqual([]);
+
+  // The dispatcher sees the failed delivery and the courier's reason, to follow it up
+  const finished = await request.get(`${API}/dispatch/finished?days=1&failedOnly=true`, { headers: bearer(dispatch) });
+  await expectStatus(finished, 200, 'finished deliveries');
+  const row = ((await finished.json()) as { assignmentId: string; outcome: string; failureReason: string }[]).find(
+    (d) => d.assignmentId === assignment.id,
+  );
+  expect(row).toMatchObject({ outcome: 'FAILED', failureReason: 'Nobody home' });
 });
 
 test('proofPhotoMustBeAnImage', async ({ request }) => {

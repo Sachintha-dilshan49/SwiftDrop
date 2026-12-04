@@ -39,6 +39,10 @@ data:
   MANAGEMENT_HEALTH_MAIL_ENABLED: {{ .Values.mail.healthCheckEnabled | default "true" | quote }}
 
   # Frontend / Domain links
+  # Public address of SwiftDrop: issuer of the MCP sign-in and base of the MCP resource (ADR-013)
+  PUBLIC_BASE_URL: {{ .Values.app.publicBaseUrl | default "http://localhost:3000" | quote }}
+  # Gateway response timeout; services on small CPU limits can take >10 s on their first request after idling
+  GATEWAY_HTTP_RESPONSE_TIMEOUT: {{ .Values.apiGateway.responseTimeout | default "30s" | quote }}
   AUTH_PASSWORD_RESET_URL: {{ .Values.app.passwordResetUrl | default "http://localhost:3000/reset-password" | quote }}
   TRACKING_BASE_URL: {{ .Values.app.trackingBaseUrl | default "http://localhost:3000/track" | quote }}
 

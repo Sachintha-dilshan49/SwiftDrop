@@ -102,6 +102,19 @@ describe("CourierHome", () => {
     expect(updateDeliveryStatus.mock.calls[0][1]).toMatchObject({ status: "FAILED", failureReason: "Gate locked" });
   });
 
+  it("asks for a proof photo before marking a parcel delivered", async () => {
+    getTodaysDeliveries.mockResolvedValue([
+      delivery("SD-0001", { status: "IN_PROGRESS", parcelStatus: "OUT_FOR_DELIVERY" }),
+    ]);
+    render(<CourierHome token="token-1" />);
+    await openDelivery("SD-0001");
+    fireEvent.click(screen.getByRole("button", { name: "Delivered" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm: delivered" }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Add a photo of the delivered parcel as proof.");
+    expect(updateDeliveryStatus).not.toHaveBeenCalled();
+  });
+
   it("sends who received it and the proof photo when delivered", async () => {
     getTodaysDeliveries.mockResolvedValue([
       delivery("SD-0001", { status: "IN_PROGRESS", parcelStatus: "OUT_FOR_DELIVERY" }),

@@ -60,4 +60,8 @@ public class DeliveryProof {
     public String getObjectKey() {
         return objectKey;
     }
+
+    public Instant getUploadedAt() {
+        return uploadedAt;
+    }
 }

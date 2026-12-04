@@ -130,6 +130,11 @@ export const MerchantDashboardPage: React.FC<Props> = ({ token, initialTab = 'ov
               onFilter={setFilter}
               loading={!orders && !error}
             />
+            {matching.length > RECENT_ON_OVERVIEW && (
+              <button type="button" className="button button-outline merchant-see-all" onClick={() => setTab('orders')}>
+                See all {matching.length} orders
+              </button>
+            )}
           </>
         )}
 
@@ -252,7 +257,7 @@ function OrderList(props: {
             )}
             {orders.map((o) => (
               <tr key={o.id}>
-                <td><code className="merchant-tracking">{o.trackingNo}</code></td>
+                <td><a className="merchant-tracking" href={`/track/${encodeURIComponent(o.trackingNo)}`} title="Open the tracking page">{o.trackingNo}</a></td>
                 <td><strong>{o.recipientName}</strong><br /><span className="merchant-muted">{o.recipientPhone}</span></td>
                 <td>{o.dropoffAddress}</td>
                 <td>{money(o.feeAmount, o.feeCurrency)}</td>

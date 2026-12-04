@@ -25,7 +25,7 @@ spring:
         webflux:
           httpclient:
             connect-timeout: ${GATEWAY_HTTP_CONNECT_TIMEOUT_MS:2000}
-            response-timeout: ${GATEWAY_HTTP_RESPONSE_TIMEOUT:10s}
+            response-timeout: ${GATEWAY_HTTP_RESPONSE_TIMEOUT:30s}
           default-filters:
             # Only services may send the internal token; never trust one from outside
             - RemoveRequestHeader=X-Internal-Token
@@ -89,11 +89,12 @@ spring:
                     redis-rate-limiter.requested-tokens: ${GATEWAY_ASSISTANT_RATE_LIMIT_TOKENS_PER_MESSAGE:6}
                     throw-on-limit: true
             - id: assistant-mcp
-              # MCP clients (ai-assistant's tools over the Model Context Protocol); needs a JWT like any API path
+              # MCP clients (ai-assistant's tools over the Model Context Protocol). Public here: ai-assistant checks the
+              # token itself and answers 401 with WWW-Authenticate: resource_metadata, which MCP clients need (ADR-013)
               uri: ${AI_ASSISTANT_URL:http://localhost:8087}
               order: -5
               predicates:
-                - Path=/mcp,/mcp/**
+                - Path=/mcp,/mcp/**,/.well-known/oauth-protected-resource,/.well-known/oauth-protected-resource/**
               metadata:
                 response-timeout: 120000  # ms; a plain number, as Spring Cloud Gateway expects
             - id: auth-admin
@@ -122,10 +123,11 @@ spring:
               predicates:
                 - Path=/api/v1/auth/**,/api/v1/oauth2/**
             - id: auth-google-oauth
-              # Spring Security's Google login paths, forwarded unchanged without the prefix (ADR-011)
+              # Google login (ADR-011) and the MCP authorization server (ADR-013): /oauth2/authorize, /token,
+              # /register, the sign-in and consent pages; forwarded unchanged without the prefix
               uri: ${AUTH_SERVICE_URL:http://localhost:8081}
               predicates:
-                - Path=/oauth2/**,/login/oauth2/**
+                - Path=/oauth2/**,/login/oauth2/**,/.well-known/oauth-authorization-server,/.well-known/oauth-authorization-server/**
               filters:
                 # Keep the browser's host (e.g. localhost:3000) so auth-service builds Google's callback address
                 # on the public origin, not on auth-service:8081
@@ -166,6 +168,11 @@ swiftdrop:
       - { path: /api/v1/oauth2/** }
       - { path: /oauth2/** }
       - { path: /login/oauth2/** }
+      # MCP: ai-assistant checks the token on /mcp; discovery documents are public (ADR-013)
+      - { path: /mcp }
+      - { path: /mcp/** }
+      - { method: GET, path: /.well-known/oauth-protected-resource/** }
+      - { method: GET, path: /.well-known/oauth-authorization-server/** }
       - { path: /api/v1/track/** }
       - { method: GET, path: /api/v1/pricing/estimate }
       - { method: GET, path: /api/v1/pricing/zones }

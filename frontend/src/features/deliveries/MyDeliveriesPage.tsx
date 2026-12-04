@@ -46,6 +46,14 @@ export function MyDeliveriesPage({ token, refreshKey = 0 }: MyDeliveriesPageProp
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [detailsId, setDetailsId] = useState<string | null>(null);
 
+  // A new booking: show it, at the top of the first page of all deliveries
+  useEffect(() => {
+    if (refreshKey > 0) {
+      setPage(0);
+      setStatus("");
+    }
+  }, [refreshKey]);
+
   useEffect(() => {
     let current = true;
     setLoading(true);

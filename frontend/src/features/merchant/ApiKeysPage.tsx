@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { merchantApi, ApiKeyResponse, ApiKeyCreatedResponse } from '../../api/merchantApi';
 
+/** Same date style as the rest of the merchant portal, in Sri Lanka time. */
+const KEY_DATE = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Colombo', day: 'numeric', month: 'short', year: 'numeric' });
+
 interface Props {
   token: string;
 }
@@ -72,10 +75,10 @@ export const ApiKeysPage: React.FC<Props> = ({ token }) => {
   };
 
   return (
-    <div className="merchant-body" style={{ maxWidth: '960px' }}>
+    <div className="merchant-body merchant-dev-section">
       <div className="merchant-page-head">
         <div>
-          <h1>Merchant API Keys</h1>
+          <h2 className="dev-card-title">API keys</h2>
           <p>
             Authenticate external systems with the <code>X-API-Key</code> header.
           </p>
@@ -190,7 +193,7 @@ export const ApiKeysPage: React.FC<Props> = ({ token }) => {
                 <tr key={k.id}>
                   <td><strong>{k.name}</strong></td>
                   <td><code>{k.keyPrefix}••••••••</code></td>
-                  <td style={{ color: 'var(--muted)' }}>{new Date(k.createdAt).toLocaleDateString()}</td>
+                  <td style={{ color: 'var(--muted)' }}>{KEY_DATE.format(new Date(k.createdAt))}</td>
                   <td>
                     {k.revoked ? (
                       <span className="status-pill failed">Revoked</span>

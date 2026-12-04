@@ -14,6 +14,13 @@ import { SIZE_LABELS, STATUS_LABELS, formatDateTime } from "../../lib/parcelForm
 import { isValidTrackingNo, normalizeTrackingNo, trackingPath } from "./trackingNumber";
 import "./PublicTrackingPage.css";
 
+/** Keeps the address bar on the parcel shown, so a copied link or a refresh shows the same parcel. */
+function showAddress(path: string) {
+  if (window.location.pathname !== path) {
+    window.history.replaceState(null, "", path);
+  }
+}
+
 const PROGRESS: ParcelStatus[] = ["CREATED", "PICKED_UP", "IN_TRANSIT", "OUT_FOR_DELIVERY", "DELIVERED"];
 
 /** Adds a live status change to the page state; ignores other parcels' events and ones already shown. */
@@ -62,6 +69,7 @@ export function PublicTrackingPage({ initialTrackingNo = "" }: PublicTrackingPag
     if (!isValidTrackingNo(trackingNo)) {
       setTracking(null);
       setError("Enter a tracking number like SD-7K3Q-9P2M.");
+      showAddress("/track");
       return;
     }
     setLoading(true);
@@ -69,12 +77,12 @@ export function PublicTrackingPage({ initialTrackingNo = "" }: PublicTrackingPag
       const result = await parcelApi.getPublicTracking(trackingNo);
       setTracking(result);
       setQuery(result.trackingNo);
-      if (window.location.pathname !== trackingPath(result.trackingNo)) {
-        window.history.replaceState(null, "", trackingPath(result.trackingNo));
-      }
+      showAddress(trackingPath(result.trackingNo));
     } catch (loadError) {
       setTracking(null);
       setError(errorMessage(loadError));
+      // The address must not keep showing the previous parcel
+      showAddress("/track");
     } finally {
       setLoading(false);
     }

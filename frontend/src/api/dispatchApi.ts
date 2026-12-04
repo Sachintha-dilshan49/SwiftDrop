@@ -92,6 +92,18 @@ export interface DeliveryStatusUpdate {
 }
 
 /** An error response from dispatch-service, with the ProblemDetail `detail` as message when there is one. */
+/** A delivered or failed parcel for the dispatcher's follow-up list. */
+export interface FinishedDelivery {
+  assignmentId: string;
+  trackingNo: string | null;
+  dropoffAddress: string | null;
+  courierName: string | null;
+  outcome: "DELIVERED" | "FAILED";
+  finishedAt: string;
+  failureReason: string | null;
+  proofPhoto: boolean;
+}
+
 export class DispatchApiError extends Error {
   readonly status: number;
 
@@ -143,6 +155,23 @@ export const dispatchApi = {
     if (range.to) query.set("to", range.to);
     const suffix = query.toString() ? `?${query}` : "";
     return getJson(`/reports/daily${suffix}`, token, "Could not load the delivery report.");
+  },
+
+  /** Delivered and failed parcels of the last `days` days (1–30), newest first. */
+  getFinishedDeliveries(token: string, days = 7, failedOnly = false): Promise<FinishedDelivery[]> {
+    const query = new URLSearchParams({ days: String(days), failedOnly: String(failedOnly) });
+    return getJson(`/dispatch/finished?${query}`, token, "Could not load the finished deliveries.");
+  },
+
+  /** The delivery's proof photo as an image blob (the request needs the token, so no plain <img src>). */
+  async getProofPhoto(assignmentId: string, token: string): Promise<Blob> {
+    const response = await fetch(`${API_BASE}/v1/dispatch/finished/${encodeURIComponent(assignmentId)}/proof`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok) {
+      throw await toError(response, "Could not open the proof photo.");
+    }
+    return response.blob();
   },
 
   /** Gives the parcel to the courier; 409 if it is already assigned, the courier is offline or the parcel moved on. */

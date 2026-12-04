@@ -1,6 +1,7 @@
 import { FormEvent, ReactNode, useEffect, useState } from "react";
 import { requestPasswordReset, resetPassword } from "./authApi";
 import { navigate } from "../routes/router";
+import { BrandLockup } from "../components/BrandLockup";
 import { newPasswordError } from "./newPassword";
 
 
@@ -12,6 +13,7 @@ function ResetCard({ eyebrow, title, children }: { eyebrow: string; title: strin
   return (
     <main className="page-shell">
       <section className="signed-in-card reset-card">
+        <BrandLockup />
         <p className="eyebrow">{eyebrow}</p>
         <h1>{title}</h1>
         {children}

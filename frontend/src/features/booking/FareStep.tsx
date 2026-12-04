@@ -3,7 +3,7 @@ import type { DeliverySpeed } from "../../api/parcelApi";
 import { PricingApiError, PricingEstimate, RouteType, pricingApi } from "../../api/pricingApi";
 import { Button } from "../../components/Button";
 import { SIZE_LABELS, formatMoney } from "../../lib/parcelFormat";
-import { SPEED_OPTIONS, speedPromise } from "./bookingOptions";
+import { SPEED_OPTIONS, isSpeedAvailable, speedPromise } from "./bookingOptions";
 import { BookingFormValues, toCreateRequest } from "./bookingValidation";
 import "./FareStep.css";
 
@@ -70,6 +70,14 @@ export function FareStep({ values, submitting, error, onSpeedChange, onBack, onC
     };
   }, [pickupZone, dropoffZone, weightKg, size, promoCode, attempt]);
 
+  // Standard is same-day only; after the cutoff Next day is the earliest delivery at no extra charge
+  const standardAvailable = isSpeedAvailable("STANDARD");
+  useEffect(() => {
+    if (!standardAvailable && values.speed === "STANDARD") {
+      onSpeedChange("NEXT_DAY");
+    }
+  }, [standardAvailable, values.speed, onSpeedChange]);
+
   const selected = estimates[values.speed];
   const sizeName = SIZE_LABELS[request.size];
 
@@ -99,7 +107,8 @@ export function FareStep({ values, submitting, error, onSpeedChange, onBack, onC
           <fieldset className="fare-card">
             <legend>Delivery speed</legend>
             {SPEED_OPTIONS.map((option) => {
-              const estimate = estimates[option.speed];
+              const available = isSpeedAvailable(option.speed);
+              const estimate = available ? estimates[option.speed] : undefined;
               return (
                 <label
                   key={option.speed}
@@ -118,7 +127,7 @@ export function FareStep({ values, submitting, error, onSpeedChange, onBack, onC
                     <span>{speedPromise(option.speed)}</span>
                   </span>
                   <strong className="fare-speed-price">
-                    {estimate ? formatMoney(estimate.total, estimate.currency) : "Not available"}
+                    {estimate ? formatMoney(estimate.total, estimate.currency) : available ? "Not available" : "Closed today"}
                   </strong>
                 </label>
               );

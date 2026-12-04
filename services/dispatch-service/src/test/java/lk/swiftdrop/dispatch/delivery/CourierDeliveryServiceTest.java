@@ -149,12 +149,23 @@ class CourierDeliveryServiceTest {
     }
 
     @Test
+    void courierCannotMarkDeliveredWithoutProofPhoto() {
+        Assignment assignment = ownAssignment();
+
+        assertThatThrownBy(() -> service.updateStatus(me.getUserId(), assignment.getId(),
+                new UpdateDeliveryStatusRequest(ParcelStatus.DELIVERED, null, "Nimali", null), null))
+                .isInstanceOf(ValidationException.class)
+                .hasMessageContaining("proof photo");
+        verifyNoInteractions(parcelServiceClient);
+    }
+
+    @Test
     void deliveredParcelCompletesTheAssignment() {
         Assignment assignment = ownAssignment();
         given(assignmentRepository.save(assignment)).willReturn(assignment);
 
         CourierDeliveryResponse response = service.updateStatus(me.getUserId(), assignment.getId(),
-                new UpdateDeliveryStatusRequest(ParcelStatus.DELIVERED, "Left at the door", "Nimali", null), null);
+                new UpdateDeliveryStatusRequest(ParcelStatus.DELIVERED, "Left at the door", "Nimali", null), JPEG);
 
         assertThat(response.status()).isEqualTo(AssignmentStatus.COMPLETED);
         assertThat(response.parcelStatus()).isEqualTo(ParcelStatus.DELIVERED);
@@ -227,7 +238,7 @@ class CourierDeliveryServiceTest {
                 .given(parcelServiceClient).updateStatus(eq(assignment.getParcelId()), any());
 
         assertThatThrownBy(() -> service.updateStatus(me.getUserId(), assignment.getId(),
-                new UpdateDeliveryStatusRequest(ParcelStatus.DELIVERED, null, null, null), null))
+                new UpdateDeliveryStatusRequest(ParcelStatus.IN_TRANSIT, null, null, null), null))
                 .isInstanceOf(ConflictException.class);
         assertThat(assignment.getStatus()).isEqualTo(AssignmentStatus.ASSIGNED);
         verify(assignmentRepository, never()).save(any());

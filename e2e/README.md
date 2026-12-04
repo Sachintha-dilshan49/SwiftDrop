@@ -38,6 +38,8 @@ Bring your normal stack back with `docker compose -f deploy/compose/docker-compo
 - turns on the demo accounts (`demo.admin@`, `demo.dispatcher@`, `demo.courier@swiftdrop.example.com`) with the
   test-only password `E2E_DEMO_PASSWORD` (default `e2e-demo-password-123`);
 - forces all mail to Mailpit, even if your `.env` points at a real mail server;
+- lets merchant webhooks reach the internal http receiver (`WEBHOOK_ALLOW_PRIVATE_TARGETS=true`; production allows only
+  public https targets);
 - raises the public estimate rate limit (many tests share one IP); the merchant API limit stays real;
 - uses separate volumes.
 
@@ -46,7 +48,7 @@ Bring your normal stack back with `docker compose -f deploy/compose/docker-compo
 | Folder | Project | What |
 |---|---|---|
 | `tests/api` | `api` | Role × endpoint authorization matrix, gateway boundaries, JWT tampering, refresh rotation, API keys, rate limit, RFC 7807 errors with no personal data, ownership, server-side pricing |
-| `tests/flows` | `flows` | Customer booking → tracking → receipt → email; courier lifecycle with proof photo, SSE and reports; merchant order → signed webhook; idempotency |
+| `tests/flows` | `flows` | MCP "Sign in with SwiftDrop" and tools; customer booking → tracking → receipt → email; courier lifecycle with proof photo, SSE and reports; merchant order → signed webhook; idempotency |
 | `tests/resilience` | `resilience` | notification-service outage, duplicate events, webhook retry, parcel-service restart |
 | `tests/ui` | `ui` | Login, portal access, live tracking page through nginx |
 | `src/` | | Helpers: `api.ts` (requests), `actors.ts` (fresh users per test), `outside.ts` (Mailpit, WireMock, SSE, RabbitMQ, Docker) |

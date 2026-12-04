@@ -1,5 +1,6 @@
 package lk.swiftdrop.dispatch.proof;
 
+import io.minio.GetObjectArgs;
 import io.minio.MinioClient;
 import io.minio.PutObjectArgs;
 import io.minio.RemoveObjectArgs;
@@ -47,6 +48,16 @@ public class ProofStorage {
             minioClient.removeObject(RemoveObjectArgs.builder().bucket(bucket).object(key).build());
         } catch (Exception e) {
             log.warn("Could not remove orphaned proof photo {}: {}", key, e.getClass().getSimpleName());
+        }
+    }
+
+    /** Reads a stored photo, for dispatchers checking a delivery. */
+    public byte[] read(String key) {
+        try (var stream = minioClient.getObject(GetObjectArgs.builder().bucket(bucket).object(key).build())) {
+            return stream.readAllBytes();
+        } catch (Exception e) {
+            log.error("Reading proof photo failed: {}", e.getClass().getSimpleName());
+            throw new ProofStorageException();
         }
     }
 }

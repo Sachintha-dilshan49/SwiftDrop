@@ -70,7 +70,9 @@ public class GoogleOAuthSecurityConfiguration {
                 new SimpleUrlAuthenticationFailureHandler(
                         properties.frontendSuccessUri() + "?error=google_login_failed");
 
-        http.securityMatcher("/oauth2/**", "/login/oauth2/**")
+        // Only Google's paths: /oauth2/authorize, /token, /register and the sign-in pages belong to the MCP
+        // authorization server (AuthorizationServerConfig)
+        http.securityMatcher("/oauth2/authorization/**", "/login/oauth2/**")
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
                 .authorizeHttpRequests(requests -> requests.anyRequest().permitAll())

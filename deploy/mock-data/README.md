@@ -7,13 +7,13 @@ One `pg_dump` per SwiftDrop database with about a month of linked demo data, for
 |---|---|
 | `auth_db` | 63 users: 2 admins, 3 dispatchers, 10 couriers, 8 merchants, 40 customers. Merchants keep the customer role from sign-up and got the merchant role when approved. Every courier has a different first name |
 | `pricing_db` | The seeded zones and pricing rules, `DROP100`, and 4 more promo codes: `WELCOME50` (active), `AVURUDU2026` (expired), `XMAS250` (starts 14 Dec), `STAFFTEST` (switched off) |
-| `parcel_db` | 250 parcels (170 booked by customers, 80 merchant orders) with 1,196 status history rows and their outbox events |
+| `parcel_db` | 250 parcels (170 booked by customers, 80 merchant orders) with 1,160 status history rows and their outbox events |
 | `dispatch_db` | 10 couriers (one offline), 249 assignments, 120 proof-of-delivery records, daily stats |
 | `merchant_db` | 8 merchants (6 approved, 1 pending, 1 rejected), API keys, webhook endpoints, 80 orders |
 | `notification_db` | 1,658 email and SMS notifications, the processed events, 1,544 webhook delivery attempts |
 
-Parcels run from 16 Oct to 14 Nov 2026, in Sri Lanka working hours. 211 were delivered and 20 failed. 19 are
-still in progress on 14 Nov: booked and unassigned, assigned, picked up, in transit or out for delivery.
+Parcels run from 6 Nov to 5 Dec 2026, in Sri Lanka working hours. 205 were delivered, each with a proof photo
+record, and 17 failed. 28 are still in progress on 5 Dec: booked and unassigned, assigned, picked up or in transit.
 The rows in different databases match: each parcel's status, courier, tracking number and owner are the same in
 parcel, dispatch, merchant and notification data.
 
@@ -61,12 +61,12 @@ migrating.
 
 ## Things to know
 
-- **Dates are fixed.** "Today" in the data is 14 Nov 2026. After that day the courier's "today" list is
+- **Dates are fixed.** "Today" in the data is 5 Dec 2026. After that day the courier's "today" list is
   empty. Regenerate to get fresh dates.
 - **Proof photos are not in MinIO.** The proof records point at objects that only existed in the MinIO used
   to generate the data.
-- **Webhooks all fail.** The mock merchants' webhook URLs are `example.com` addresses, so every delivery
-  failed four times and was parked. The admin webhook screen shows those attempts.
+- **Webhooks all fail.** The mock merchants' webhook URLs are `https://example.com/swiftdrop-webhooks/<shop>`, which
+  does not accept them, so every delivery failed four times and was parked. The admin webhook screen shows those attempts.
 
 ## Regenerate
 

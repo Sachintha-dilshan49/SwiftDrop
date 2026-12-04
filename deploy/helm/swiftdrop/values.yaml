@@ -43,6 +43,7 @@ mail:
   healthCheckEnabled: "true"
 
 app:
+  publicBaseUrl: "http://localhost:3000"
   passwordResetUrl: "http://localhost:3000/reset-password"
   trackingBaseUrl: "http://localhost:3000/track"
 

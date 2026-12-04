@@ -25,8 +25,8 @@ public class GatewayClient {
 
     private static final Logger log = LoggerFactory.getLogger(GatewayClient.class);
 
-    static final String NOT_FOUND = "Nothing was found for that request.";
-    static final String NO_ACCESS = "The user does not have access to that information.";
+    public static final String NOT_FOUND = "Nothing was found for that request.";
+    public static final String NO_ACCESS = "The user does not have access to that information.";
     static final String INVALID = "SwiftDrop rejected the request as invalid. Check the values and try again.";
     static final String UNAVAILABLE = "That SwiftDrop service is not available right now. Try again later.";
 

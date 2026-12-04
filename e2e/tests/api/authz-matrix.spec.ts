@@ -1,6 +1,6 @@
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { API, demoAccounts } from '../../src/env';
-import { bearer, login, parcelInput, setRoles, signup, TEST_PASSWORD, type Role, type Session } from '../../src/api';
+import { bearer, login, parcelInput, setRoles, signup, TEST_PASSWORD, type Role, type Session, sriLankaToday } from '../../src/api';
 import { approvedMerchant } from '../../src/actors';
 
 /**
@@ -29,7 +29,7 @@ interface Endpoint {
 
 // Fixed, so test titles are the same in every worker; no record has this ID
 const id = '00000000-0000-4000-8000-000000000e2e';
-const today = new Date().toISOString().slice(0, 10);
+const today = sriLankaToday();
 
 const endpoints: Endpoint[] = [
   // auth-service
@@ -72,6 +72,8 @@ const endpoints: Endpoint[] = [
   { method: 'GET', path: '/track/SD-ZZZZ-ZZZZ', allowed: PUBLIC },
   // dispatch-service
   { method: 'GET', path: '/dispatch/unassigned', allowed: ['DISPATCHER', 'ADMIN'] },
+  { method: 'GET', path: '/dispatch/finished?days=7', allowed: ['DISPATCHER', 'ADMIN'] },
+  { method: 'GET', path: `/dispatch/finished/${id}/proof`, allowed: ['DISPATCHER', 'ADMIN'] },
   {
     method: 'POST',
     path: '/dispatch/assignments',

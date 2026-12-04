@@ -62,6 +62,9 @@ swiftdrop:
   internal.token: ${INTERNAL_API_TOKEN:}   # shared /internal/** token, ADR-010; startup fails if unset
   security:
     public-paths: []
+  webhooks:
+    # Never true in production: lets the e2e stack deliver to its internal http WireMock receiver
+    allow-private-targets: ${WEBHOOK_ALLOW_PRIVATE_TARGETS:false}
   notification:
     from-email: ${NOTIFICATION_FROM_EMAIL:noreply@swiftdrop.lk}
     tracking-base-url: ${TRACKING_BASE_URL:http://localhost:3000/track}

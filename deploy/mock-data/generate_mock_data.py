@@ -319,7 +319,9 @@ def setup_merchants(by_role):
                 call("POST", f"{MERCHANT}/api/v1/merchants/me/api-keys", {"name": "Warehouse system"}, token=m.token)
             slug = business.lower().replace(" ", "-").replace("&", "and")
             call("PUT", f"{MERCHANT}/api/v1/merchants/me/webhook",
-                 {"webhookUrl": f"https://{slug}.example.com/swiftdrop/webhook", "rotateSecret": False}, token=m.token)
+                 # example.com resolves to a public address, so merchant-service accepts it (public https targets only);
+                 # it does not accept the POSTs, so every delivery fails and is parked like a broken merchant endpoint
+                 {"webhookUrl": f"https://example.com/swiftdrop-webhooks/{slug}", "rotateSecret": False}, token=m.token)
         elif status == "REJECTED":
             call("PATCH", f"{MERCHANT}/api/v1/admin/merchants/{reg['id']}/reject",
                  {"reason": "Business registration certificate could not be verified"}, token=admin.token)
@@ -450,8 +452,8 @@ def progress_parcels(by_role, parcels):
             if status == "DELIVERED":
                 form["recipientName"] = person() if rnd.random() < 0.3 else None
                 form["note"] = rnd.choice(DELIVERY_NOTES)
-                if rnd.random() < 0.6:
-                    form["photo"] = PROOF_PNG
+                rnd.random()  # kept, so the rest of the seeded data stays the same
+                form["photo"] = PROOF_PNG  # dispatch-service requires a proof photo for DELIVERED
             if status == "FAILED":
                 form["failureReason"] = rnd.choice(FAILURE_REASONS)
             call("POST", f"{DISPATCH}/api/v1/courier/deliveries/{a['id']}/status", token=courier.token,

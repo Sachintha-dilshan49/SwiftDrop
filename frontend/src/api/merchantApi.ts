@@ -64,7 +64,8 @@ export interface WebhookSettingsResponse {
 export interface WebhookCreatedResponse {
   id: string;
   webhookUrl: string;
-  secret: string;
+  /** Only when the secret was just created or rotated; null after a plain URL change. */
+  secret: string | null;
   active: boolean;
   createdAt: string;
 }

@@ -1,5 +1,6 @@
 package lk.swiftdrop.notification.config;
 
+import lk.swiftdrop.common.webhook.WebhookTargetPolicy;
 import lk.swiftdrop.common.internal.InternalRestClientFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -54,9 +55,25 @@ public class RestClientConfig {
      * Outbound webhook client — NOT an internal call. No X-Internal-Token.
      * Longer timeouts to accommodate slower merchant endpoints.
      */
+    /** Only public https webhook targets, unless WEBHOOK_ALLOW_PRIVATE_TARGETS=true (local system tests only). */
+    @Bean
+    public WebhookTargetPolicy webhookTargetPolicy(
+            @org.springframework.beans.factory.annotation.Value("${swiftdrop.webhooks.allow-private-targets:false}")
+            boolean allowPrivateTargets) {
+        return new WebhookTargetPolicy(allowPrivateTargets);
+    }
+
     @Bean
     public RestClient webhookClient() {
-        var factory = new SimpleClientHttpRequestFactory();
+        // Redirects are not followed: a redirect could lead to an internal address the target check never saw
+        var factory = new SimpleClientHttpRequestFactory() {
+            @Override
+            protected void prepareConnection(java.net.HttpURLConnection connection, String httpMethod)
+                    throws java.io.IOException {
+                super.prepareConnection(connection, httpMethod);
+                connection.setInstanceFollowRedirects(false);
+            }
+        };
         factory.setConnectTimeout(Duration.ofSeconds(5));
         factory.setReadTimeout(Duration.ofSeconds(10));
         return RestClient.builder()

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DeliverySpeed, ParcelApiError, ParcelResponse, parcelApi } from "../../api/parcelApi";
 import { PricingEstimate, pricingApi } from "../../api/pricingApi";
 import { BookingForm } from "./BookingForm";
@@ -57,7 +57,14 @@ function renderForm() {
 }
 
 describe("BookingForm", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   beforeEach(() => {
+    // 9 AM in Sri Lanka: every speed, including same-day Standard, can be booked
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-14T09:00:00+05:30"));
     createParcel.mockReset();
     getEstimate.mockReset();
     getEstimate.mockImplementation(async (query) => estimateFor(query.speed));

@@ -49,6 +49,9 @@ swiftdrop:
       - /internal/**
       - /api/v1/merchant-api/**
       - /merchant-api/**
+  webhooks:
+    # Never true in production: lets the e2e stack deliver to its internal http WireMock receiver
+    allow-private-targets: ${WEBHOOK_ALLOW_PRIVATE_TARGETS:false}
   services:
     parcel-url: ${PARCEL_SERVICE_URL:http://localhost:8083}
     auth-url: ${AUTH_SERVICE_URL:http://localhost:8081}

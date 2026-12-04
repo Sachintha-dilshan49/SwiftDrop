@@ -109,7 +109,7 @@ type StatusFormProps = {
   onSaved: (delivery: CourierDelivery) => void;
 };
 
-/** Confirms one step. FAILED needs a reason; DELIVERED asks who received it; a proof photo is optional. */
+/** Confirms one step. FAILED needs a reason; DELIVERED needs who received it and a proof photo. */
 function StatusForm({ delivery, status, token, onCancel, onSaved }: StatusFormProps) {
   const [note, setNote] = useState("");
   const [recipientName, setRecipientName] = useState(delivery.recipientName ?? "");
@@ -124,6 +124,10 @@ function StatusForm({ delivery, status, token, onCancel, onSaved }: StatusFormPr
     event.preventDefault();
     if (failed && !failureReason.trim()) {
       setError("Please say why the delivery failed.");
+      return;
+    }
+    if (status === "DELIVERED" && !photo) {
+      setError("Add a photo of the delivered parcel as proof.");
       return;
     }
     const problem = photo ? photoProblem(photo) : null;
@@ -181,12 +185,13 @@ function StatusForm({ delivery, status, token, onCancel, onSaved }: StatusFormPr
 
       {finalStep && (
         <label className="courier-field">
-          Proof photo (optional)
+          {status === "DELIVERED" ? "Proof photo (required)" : "Proof photo (optional)"}
           <input
             type="file"
             accept="image/jpeg,image/png,image/webp"
             capture="environment"
             onChange={(event) => setPhoto(event.target.files?.[0] ?? null)}
+            required={status === "DELIVERED"}
           />
           <small>JPEG, PNG or WebP, up to 5 MB.</small>
         </label>

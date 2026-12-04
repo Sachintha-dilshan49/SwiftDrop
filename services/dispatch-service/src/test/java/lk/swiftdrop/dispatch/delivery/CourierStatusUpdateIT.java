@@ -144,6 +144,43 @@ class CourierStatusUpdateIT {
     }
 
     @Test
+    void dispatcherSeesFinishedDeliveriesWithReasonAndOpensTheProofPhoto() throws Exception {
+        Courier courier = courier();
+        Assignment delivered = assign(courier);
+        Assignment failed = assign(courier);
+        parcelService.stubFor(patch(urlMatching("/internal/parcels/.*/status")).willReturn(aResponse().withStatus(200)));
+
+        mockMvc.perform(multipart("/api/v1/courier/deliveries/{id}/status", delivered.getId())
+                        .file(new MockMultipartFile("photo", "door.jpg", "image/jpeg", JPEG))
+                        .param("status", "DELIVERED").with(signedInAs(courier)))
+                .andExpect(status().isOk());
+        mockMvc.perform(multipart("/api/v1/courier/deliveries/{id}/status", failed.getId())
+                        .param("status", "FAILED").param("failureReason", "  Gate locked  ").with(signedInAs(courier)))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .get("/api/v1/dispatch/finished").param("failedOnly", "true").with(dispatcher()))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .jsonPath("$[?(@.assignmentId == '" + failed.getId() + "')].failureReason").value("Gate locked"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .jsonPath("$[?(@.assignmentId == '" + delivered.getId() + "')]").isEmpty());
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .get("/api/v1/dispatch/finished/{id}/proof", delivered.getId()).with(dispatcher()))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().bytes(JPEG));
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .get("/api/v1/dispatch/finished/{id}/proof", failed.getId()).with(dispatcher()))
+                .andExpect(status().isNotFound());
+    }
+
+    private static RequestPostProcessor dispatcher() {
+        return jwt().jwt(token -> token.subject(UUID.randomUUID().toString()))
+                .authorities(new SimpleGrantedAuthority("ROLE_DISPATCHER"));
+    }
+
+    @Test
     void rejectedStatusChangeLeavesNoPhotoBehind() throws Exception {
         Courier courier = courier();
         Assignment assignment = assign(courier);

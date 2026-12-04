@@ -177,7 +177,17 @@ export function AssistantWidget({ token, initiallyOpen = false }: AssistantWidge
   }
 
   return (
-    <section className="assistant-panel" role="dialog" aria-label="SwiftDrop assistant">
+    <section
+      className="assistant-panel"
+      role="dialog"
+      aria-label="SwiftDrop assistant"
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.stopPropagation();
+          setOpen(false);
+        }
+      }}
+    >
       <header className="assistant-header">
         <div>
           <strong>SwiftDrop assistant</strong>

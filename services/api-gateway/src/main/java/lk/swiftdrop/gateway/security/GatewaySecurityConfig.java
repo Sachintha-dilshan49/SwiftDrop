@@ -40,6 +40,10 @@ import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
 @EnableConfigurationProperties(GatewayProperties.class)
 public class GatewaySecurityConfig {
 
+    /** Paths MCP clients call directly: the server, discovery, client registration and the token endpoint. */
+    static final List<String> MCP_CORS_PATHS = List.of("/mcp", "/mcp/**", "/.well-known/oauth-protected-resource/**",
+            "/.well-known/oauth-authorization-server/**", "/oauth2/register", "/oauth2/token");
+
     static final List<String> ALLOWED_METHODS = List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS");
     static final List<String> ALLOWED_HEADERS = List.of(
             HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE, "X-API-Key", RequestIds.HEADER);
@@ -82,6 +86,18 @@ public class GatewaySecurityConfig {
         cors.setAllowCredentials(true);
         cors.setMaxAge(3600L);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        // MCP clients that run in a browser (e.g. MCP Inspector) call these from any origin, without cookies
+        CorsConfiguration mcp = new CorsConfiguration();
+        mcp.setAllowedOriginPatterns(List.of("*"));
+        mcp.setAllowedMethods(List.of("GET", "POST", "DELETE", "OPTIONS"));
+        mcp.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE, HttpHeaders.ACCEPT,
+                "Mcp-Protocol-Version", "Mcp-Session-Id", "Last-Event-ID"));
+        mcp.setExposedHeaders(List.of(HttpHeaders.WWW_AUTHENTICATE, "Mcp-Session-Id", RequestIds.HEADER));
+        mcp.setAllowCredentials(false);
+        mcp.setMaxAge(3600L);
+        for (String path : MCP_CORS_PATHS) {
+            source.registerCorsConfiguration(path, mcp);
+        }
         source.registerCorsConfiguration("/**", cors);
         return source;
     }

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PricingApiError, PricingEstimate, pricingApi } from "../../api/pricingApi";
 import { BookingFormValues } from "./bookingValidation";
 import { FareStep } from "./FareStep";
@@ -50,7 +50,14 @@ function renderStep(overrides: Partial<Parameters<typeof FareStep>[0]> = {}) {
 }
 
 describe("FareStep", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   beforeEach(() => {
+    // 9 AM in Sri Lanka: every speed, including same-day Standard, can be booked
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-14T09:00:00+05:30"));
     getEstimate.mockReset();
   });
 
@@ -111,5 +118,14 @@ describe("FareStep", () => {
     fireEvent.click(screen.getByRole("button", { name: "← Edit details" }));
 
     expect(onBack).toHaveBeenCalled();
+  });
+  it("does not offer Standard after 2 PM and switches a Standard booking to Next day", async () => {
+    vi.setSystemTime(new Date("2026-11-14T17:00:00+05:30"));
+    getEstimate.mockResolvedValue({ ...express, expressFee: 0, total: 290 });
+    const props = renderStep({ values: { ...values, speed: "STANDARD" } });
+
+    const standard = await screen.findByRole("radio", { name: /Standard.*Book before 2 PM for same day.*Closed today/ });
+    expect(standard).toBeDisabled();
+    expect(props.onSpeedChange).toHaveBeenCalledWith("NEXT_DAY");
   });
 });

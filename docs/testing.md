@@ -15,12 +15,13 @@ The `e2e/` suites cover that layer. They change no service code.
 | Layer | Project | Covers | When |
 |---|---|---|---|
 | API | `api` | Endpoint × role authorization matrix (§5 API surface × 5 roles + anonymous); `/internal/**` and JWKS not routed; tampered and `alg: none` JWTs; refresh-token rotation and logout; API-key revocation and per-key rate limit; RFC 7807 errors without personal data or internals; customer and merchant ownership; fee always from pricing-service | Nightly, and locally before a PR that touches security or the gateway |
-| Flows | `flows` | §9.1 customer booking → public tracking → PDF receipt → email; §9.3 assignment → courier lifecycle with proof photo → SSE → emails → daily report; FAILED with reason; §9.2 merchant order → signed webhook → recipient email; idempotent merchant orders | Nightly |
+| Flows | `flows` | MCP sign-in for AI apps (ADR-013): discovery, registration, sign-in, consent, PKCE, tools, refresh rotation; §9.1 customer booking → public tracking → PDF receipt → email; §9.3 assignment → courier lifecycle with proof photo → SSE → emails → daily report; FAILED with reason; §9.2 merchant order → signed webhook → recipient email; idempotent merchant orders | Nightly |
 | Resilience | `resilience` | No event lost while notification-service is down (durable queue + outbox); duplicate `eventId` sends one email (rule 7); failed webhook retried and recorded; tracking works after a parcel-service restart | Nightly |
 | UI | `ui` | Login per portal, wrong password, portal redirect, public tracking page updating live through nginx | Nightly |
 
 Not covered yet: visual regression, accessibility (axe), load testing, real Google login (the stack runs with
-`AUTH_GOOGLE_ENABLED=false`), the AI assistant (needs an LLM key).
+`AUTH_GOOGLE_ENABLED=false`), the AI assistant's chat (needs an LLM key). The MCP "Sign in with SwiftDrop" flow and
+the MCP tools that need no LLM are covered in `flows/mcp-sign-in.spec.ts`.
 
 ## 3. Test data
 
@@ -50,6 +51,6 @@ For the owners to decide on; none blocks the tests.
 | Area | Finding | Owner |
 |---|---|---|
 | All services | A forbidden role sending an invalid body gets 400 with the validation errors, not 403: Spring validates `@Valid` bodies before `@PreAuthorize` runs. Authorization still holds (a valid body gets 403), but a caller can learn the request schema of endpoints they cannot use. | Role 1 |
-| notification-service | Failed webhook attempts are recorded with `httpStatus: 0` even when the merchant's server answered (e.g. 500 or 404). | Role 6 |
-| notification-service | The merchant server's full response body is stored as `failureReason` and shown in `GET /admin/webhook-deliveries`; consider truncating it. | Role 6 |
+| notification-service | Failed webhook attempts are recorded with `httpStatus: 0` even when the merchant's server answered (e.g. 500 or 404). **Fixed 5 Dec 2026:** the real status is recorded. | Role 6 |
+| notification-service | The merchant server's full response body is stored as `failureReason` and shown in `GET /admin/webhook-deliveries`; consider truncating it. **Fixed 5 Dec 2026:** bodies are cut at 500 characters. | Role 6 |
 | auth / merchant | An approved merchant keeps the CUSTOMER role from signup, so it can also book parcels as a customer. Fine if intended; worth stating in §8. | Roles 2, 5 |

@@ -24,6 +24,16 @@ describe("AssistantWidget", () => {
     vi.unstubAllGlobals();
   });
 
+  it("closes with Escape", async () => {
+    const user = userEvent.setup();
+    render(<AssistantWidget token="t" initiallyOpen />);
+
+    await user.keyboard("{Escape}");
+
+    expect(screen.queryByRole("dialog", { name: "SwiftDrop assistant" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open SwiftDrop assistant" })).toBeInTheDocument();
+  });
+
   it("opens from the launcher and shows suggestions", async () => {
     render(<AssistantWidget token="t" />);
 

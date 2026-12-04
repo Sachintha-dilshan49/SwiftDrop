@@ -8,6 +8,7 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 import lk.swiftdrop.ai.tools.client.GatewayClient;
 import lk.swiftdrop.ai.tools.dto.FeeEstimate;
+import lk.swiftdrop.ai.tools.dto.MerchantOrderSummary;
 import lk.swiftdrop.ai.tools.dto.ParcelSummary;
 import lk.swiftdrop.ai.tools.dto.TrackingResult;
 import lk.swiftdrop.common.event.ParcelStatus;
@@ -30,6 +31,7 @@ public class SwiftDropTools {
     public static final String TRACK_PARCEL = "track_parcel";
     public static final String ESTIMATE_FEE = "estimate_fee";
     public static final String MY_PARCELS = "my_parcels";
+    public static final String MY_ORDERS = "my_orders";
 
     static final Pattern TRACKING_NO = Pattern.compile("^SD-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$");
     static final int MAX_ZONE_LENGTH = 64;
@@ -38,6 +40,7 @@ public class SwiftDropTools {
     static final String DEFAULT_SPEED = "STANDARD";
     static final BigDecimal MAX_WEIGHT_KG = BigDecimal.valueOf(40);
     static final int MAX_PARCELS = 10;
+    static final String NOT_A_MERCHANT = "This account is not an approved SwiftDrop merchant, so it has no store orders.";
     static final String UNEXPECTED_RESPONSE = "SwiftDrop returned an unexpected answer. Try again later.";
 
     private final GatewayClient gateway;
@@ -122,8 +125,8 @@ public class SwiftDropTools {
     }
 
     @Tool(name = MY_PARCELS, description = """
-            List the signed-in user's own most recent parcels with tracking number, status and creation date. \
-            Only customers and merchants have parcels.""")
+            List the parcels the signed-in user booked as a customer, most recent first, with tracking number, \
+            status and booking date. For a merchant's store orders use my_orders instead.""")
     public List<ParcelSummary> myParcels(
             @ToolParam(required = false, description = "Only parcels with this status") ParcelStatus status,
             @ToolParam(required = false, description = "How many parcels to return, 1 to 10 (default 5)") Integer limit,
@@ -148,6 +151,39 @@ public class SwiftDropTools {
                     FriendlyText.time(text(item, "createdAt"))));
         }
         return parcels;
+    }
+
+    @Tool(name = MY_ORDERS, description = """
+            List the signed-in merchant's most recent store orders (created through the Merchant API), most recent \
+            first, with tracking number, status, fee and creation date. Only approved merchants have orders.""")
+    public List<MerchantOrderSummary> myOrders(
+            @ToolParam(required = false, description = "How many orders to return, 1 to 10 (default 5)") Integer limit,
+            ToolContext toolContext) {
+        String token = ToolCaller.beginSignedIn(toolContext, MY_ORDERS);
+        int size = limit == null ? 5 : Math.clamp(limit, 1, MAX_PARCELS);
+        JsonNode body;
+        try {
+            body = gateway.get(uri -> uri.path("/api/v1/merchants/me/orders").queryParam("size", size).build(), token);
+        } catch (ToolFailureException ex) {
+            if (GatewayClient.NOT_FOUND.equals(ex.getMessage()) || GatewayClient.NO_ACCESS.equals(ex.getMessage())) {
+                throw new ToolFailureException(NOT_A_MERCHANT);
+            }
+            throw ex;
+        }
+        JsonNode items = body.isArray() ? body : body.path("content");
+        List<MerchantOrderSummary> orders = new ArrayList<>();
+        for (JsonNode item : items.values()) {
+            if (orders.size() == size) {
+                break;
+            }
+            JsonNode fee = item.path("feeAmount");
+            orders.add(new MerchantOrderSummary(text(item, "trackingNo"),
+                    FriendlyText.statusLabel(text(item, "status")),
+                    fee.isNumber() ? fee.asDecimal().setScale(2, RoundingMode.HALF_UP) : null,
+                    item.path("feeCurrency").asString("LKR"),
+                    FriendlyText.time(text(item, "createdAt"))));
+        }
+        return orders;
     }
 
     private static String zoneInput(String value, String which) {

@@ -271,3 +271,13 @@
   .dispatch-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dispatch-card-heading { flex-wrap: wrap; }
 }
+
+/* Finished & failed deliveries */
+.dispatch-finished-controls { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; font-size: 14px; }
+.dispatch-finished-controls select { margin-left: 4px; min-height: 36px; border-radius: 8px; border: 1px solid var(--line); padding: 4px 8px; }
+.dispatch-table-wrap { overflow-x: auto; }
+.dispatch-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.dispatch-table th, .dispatch-table td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.dispatch-failed { color: #b42318; font-weight: 600; }
+.dispatch-photo { margin-top: 16px; display: grid; gap: 10px; justify-items: start; }
+.dispatch-photo img { max-width: min(480px, 100%); border-radius: 10px; border: 1px solid var(--line); }
