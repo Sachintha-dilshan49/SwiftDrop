@@ -57,7 +57,7 @@ jobs:
           host: ${{ secrets.LIGHTSAIL_HOST }}
           username: ${{ secrets.LIGHTSAIL_SSH_USER }}
           key: ${{ secrets.LIGHTSAIL_SSH_KEY }}
-          command_timeout: 18m
+          command_timeout: 30m
           envs: >-
             IMAGE_TAG,JWT_PRIVATE_KEY_B64,JWT_KEY_ID,JWT_ISSUER,INTERNAL_API_TOKEN,
             POSTGRES_PASSWORD,AUTH_DB_PASSWORD,PRICING_DB_PASSWORD,
@@ -206,7 +206,16 @@ jobs:
             ALTER USER notif WITH PASSWORD :'notif_pw';
             SQL
 
-            # 8. Wait for infrastructure & microservice rollouts
+            # 8. Roll the app pods so they pull the new :latest images. Helm alone does not restart them: the image tag
+            #    and pod spec stay the same between releases. One at a time, so the small VPS never runs every
+            #    service twice at once; auth-service first, because the others fetch its JWKS.
+            echo "==> Restarting application deployments to pull the new images..."
+            for dep in auth-service pricing-service parcel-service dispatch-service merchant-service notification-service ai-assistant api-gateway frontend; do
+              kubectl rollout restart -n "$NAMESPACE" "deployment/$dep"
+              kubectl rollout status -n "$NAMESPACE" "deployment/$dep" --timeout=420s
+            done
+
+            # 9. Wait for infrastructure & microservice rollouts
             echo "==> Waiting for deployments to become Ready..."
             for dep in rabbitmq redis minio auth-service pricing-service parcel-service dispatch-service merchant-service notification-service api-gateway frontend; do
               kubectl rollout status -n "$NAMESPACE" "deployment/$dep" --timeout=360s
