@@ -21,8 +21,10 @@ jobs:
       - name: Cache Maven packages
         uses: actions/cache@v4
         with:
-          path: ~/.m2/repository
-          key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+          key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
           restore-keys: |
             ${{ runner.os }}-maven-
 
@@ -30,9 +32,15 @@ jobs:
         run: chmod +x mvnw
 
       - name: Build and test
-        run: ./mvnw -B -q verify
+        run: ./mvnw -B -ntp -s .mvn/settings.xml -Dmaven.artifact.threads=10 verify
         env:
+          MVNW_REPOURL: https://maven-central.storage-download.googleapis.com/maven2
           TESTCONTAINERS_RYUK_DISABLED: 'true'
+
+      - name: Print failing test reports
+        if: failure()
+        run: |
+          find . -path '*/target/*-reports/*.txt' -exec grep -lE 'FAILURE|ERROR' {} + | xargs -r cat || true
 
       - name: Upload JaCoCo reports
         uses: actions/upload-artifact@v4
@@ -120,5 +128,5 @@ jobs:
           context: .
           file: services/${{ matrix.service }}/Dockerfile
           push: false
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
