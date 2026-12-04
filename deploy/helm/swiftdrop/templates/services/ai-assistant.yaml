@@ -74,6 +74,7 @@ spec:
               port: 8087
             initialDelaySeconds: 20
             periodSeconds: 10
+            timeoutSeconds: 5
             failureThreshold: 36
           readinessProbe:
             httpGet:
@@ -81,6 +82,7 @@ spec:
               port: 8087
             initialDelaySeconds: 10
             periodSeconds: 10
+            timeoutSeconds: 5
             failureThreshold: 5
           livenessProbe:
             httpGet:
@@ -88,6 +90,7 @@ spec:
               port: 8087
             initialDelaySeconds: 15
             periodSeconds: 20
+            timeoutSeconds: 5
             failureThreshold: 3
           resources:
             {{- toYaml .Values.aiAssistant.resources | nindent 12 }}

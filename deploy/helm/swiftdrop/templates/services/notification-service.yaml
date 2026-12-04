@@ -70,6 +70,7 @@ spec:
               port: 8086
             initialDelaySeconds: 15
             periodSeconds: 10
+            timeoutSeconds: 5
             failureThreshold: 24
           readinessProbe:
             httpGet:
@@ -77,6 +78,7 @@ spec:
               port: 8086
             initialDelaySeconds: 10
             periodSeconds: 10
+            timeoutSeconds: 5
             failureThreshold: 5
           livenessProbe:
             httpGet:
@@ -84,6 +86,7 @@ spec:
               port: 8086
             initialDelaySeconds: 15
             periodSeconds: 15
+            timeoutSeconds: 5
             failureThreshold: 3
           resources:
             {{- toYaml .Values.notificationService.resources | nindent 12 }}
