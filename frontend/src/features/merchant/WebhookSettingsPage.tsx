@@ -13,6 +13,7 @@ export const WebhookSettingsPage: React.FC<Props> = ({ token }) => {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedSecret, setSavedSecret] = useState<string | null>(null);
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
   const fetchSettings = async () => {
     try {
@@ -39,10 +40,12 @@ export const WebhookSettingsPage: React.FC<Props> = ({ token }) => {
     setSaving(true);
     setError(null);
     setSavedSecret(null);
+    setSavedNotice(null);
 
     try {
       const res: WebhookCreatedResponse = await merchantApi.updateWebhookSettings(token, webhookUrl.trim(), rotateSecret);
       setSavedSecret(res.secret);
+      setSavedNotice(res.secret ? null : 'Webhook settings saved. Your signing secret is unchanged.');
       setRotateSecret(false);
       fetchSettings();
     } catch (err: unknown) {
@@ -70,10 +73,16 @@ export const WebhookSettingsPage: React.FC<Props> = ({ token }) => {
         </div>
       )}
 
+      {savedNotice && (
+        <div className="alert alert-info" role="status" style={{ marginBottom: '20px' }}>
+          {savedNotice}
+        </div>
+      )}
+
       {savedSecret && (
         <div className="demo-callout-banner" style={{ marginBottom: '24px', background: '#e6f6ee', borderColor: '#a7dfb8' }}>
           <strong style={{ fontSize: '13px', color: '#167a49', display: 'block', marginBottom: '6px' }}>
-            ✓ Webhook Secret Generated
+            ✓ New signing secret: copy it now, it is shown only once
           </strong>
           <p style={{ fontSize: '11px', color: '#14603b', margin: '0 0 12px' }}>
             Use this secret to verify the <code>X-SwiftDrop-Signature</code> header on inbound webhook requests.

@@ -8,6 +8,7 @@ import { MerchantDashboardPage } from './MerchantDashboardPage';
 import { MerchantRegisterPage } from './MerchantRegisterPage';
 import { orderStats } from './merchantStats';
 import { PendingApprovalPage } from './PendingApprovalPage';
+import { WebhookSettingsPage } from './WebhookSettingsPage';
 
 const MERCHANT: MerchantResponse = {
   id: 'm-1',
@@ -238,5 +239,39 @@ describe('ApiKeysPage', () => {
     await waitFor(() =>
       expect(fetchMock.mock.calls.some(([url, init]) => String(url).includes('/api-keys/k-1') && (init as RequestInit).method === 'DELETE')).toBe(true),
     );
+  });
+});
+
+describe('WebhookSettingsPage', () => {
+  it('saves a new URL without showing the signing secret again', async () => {
+    stubApi({
+      '/merchants/me/webhook': (init) => init?.method === 'PUT'
+        ? json(200, { id: 'w-1', webhookUrl: 'https://shop.example.com/new', secret: null, active: true, createdAt: '2026-11-01T00:00:00Z' })
+        : json(200, { id: 'w-1', webhookUrl: 'https://shop.example.com/old', active: true, createdAt: '2026-11-01T00:00:00Z' }),
+    });
+    render(<WebhookSettingsPage token="t" />);
+
+    const url = await screen.findByDisplayValue('https://shop.example.com/old');
+    await userEvent.clear(url);
+    await userEvent.type(url, 'https://shop.example.com/new');
+    await userEvent.click(screen.getByRole('button', { name: /save webhook/i }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Your signing secret is unchanged.');
+    expect(screen.queryByText(/New signing secret/)).not.toBeInTheDocument();
+  });
+
+  it('shows a newly created secret once', async () => {
+    stubApi({
+      '/merchants/me/webhook': (init) => init?.method === 'PUT'
+        ? json(200, { id: 'w-1', webhookUrl: 'https://shop.example.com/h', secret: 'whsec_new', active: true, createdAt: '2026-11-01T00:00:00Z' })
+        : json(404, { detail: 'Webhook settings not found' }),
+    });
+    render(<WebhookSettingsPage token="t" />);
+
+    await userEvent.type(await screen.findByLabelText(/Webhook Endpoint URL/i), 'https://shop.example.com/h');
+    await userEvent.click(screen.getByRole('button', { name: /save webhook/i }));
+
+    expect(await screen.findByText(/New signing secret/)).toBeInTheDocument();
+    expect(screen.getByDisplayValue('whsec_new')).toBeInTheDocument();
   });
 });

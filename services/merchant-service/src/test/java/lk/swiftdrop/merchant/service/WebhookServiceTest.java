@@ -1,5 +1,6 @@
 package lk.swiftdrop.merchant.service;
 
+import lk.swiftdrop.common.webhook.WebhookTargetPolicy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -39,7 +40,10 @@ class WebhookServiceTest {
     @BeforeEach
     void setUp() {
         apiKeyGenerator = new ApiKeyGenerator();
-        webhookService = new WebhookService(webhookRepository, merchantRepository, apiKeyGenerator);
+        webhookService = new WebhookService(webhookRepository, merchantRepository, apiKeyGenerator,
+                new WebhookTargetPolicy(false, host -> new java.net.InetAddress[] {
+                        java.net.InetAddress.getByName(host.equals("internal.apex.lk") ? "10.0.0.7"
+                                : host.matches("[0-9.]+") ? host : "93.184.216.34")}));
     }
 
     @Test
@@ -99,6 +103,39 @@ class WebhookServiceTest {
         assertThat(response.webhookUrl()).isEqualTo("https://apex.lk/new-webhook");
         assertThat(response.secret()).startsWith("whsec_");
         assertThat(response.secret()).isNotEqualTo("whsec_oldsecret");
+    }
+
+    @Test
+    @DisplayName("Changing only the URL does not reveal the signing secret again")
+    void urlChangeWithoutRotationDoesNotReturnSecret() {
+        UUID merchantId = UUID.randomUUID();
+        MerchantWebhookEndpoint existing = new MerchantWebhookEndpoint(
+                UUID.randomUUID(), merchantId, "https://apex.lk/old-webhook", "whsec_oldsecret");
+        when(merchantRepository.existsById(merchantId)).thenReturn(true);
+        when(webhookRepository.findByMerchantId(merchantId)).thenReturn(Optional.of(existing));
+        when(webhookRepository.save(any(MerchantWebhookEndpoint.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        WebhookCreatedResponse response = webhookService.updateWebhookSettings(merchantId,
+                new UpdateWebhookRequest("https://apex.lk/new-webhook", false));
+
+        assertThat(response.webhookUrl()).isEqualTo("https://apex.lk/new-webhook");
+        assertThat(response.secret()).isNull();
+        assertThat(existing.getSecret()).isEqualTo("whsec_oldsecret");
+    }
+
+    @Test
+    @DisplayName("Webhook URL on plain http or an internal address is rejected")
+    void merchantCannotPointWebhooksAtInternalOrPlainHttpTargets() {
+        UUID merchantId = UUID.randomUUID();
+        when(merchantRepository.existsById(merchantId)).thenReturn(true);
+
+        for (String url : java.util.List.of("http://apex.lk/webhook", "https://internal.apex.lk/hook",
+                "https://ai-assistant:8087/mcp", "https://169.254.169.254/latest")) {
+            assertThatThrownBy(() -> webhookService.updateWebhookSettings(merchantId,
+                    new UpdateWebhookRequest(url, false)))
+                    .isInstanceOf(lk.swiftdrop.common.error.ValidationException.class);
+        }
+        verify(webhookRepository, org.mockito.Mockito.never()).save(any());
     }
 
     @Test

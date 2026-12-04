@@ -60,11 +60,14 @@ services:
   merchant-service:
     environment:
       <<: *jvm
+      # The webhook receiver is an internal http container; production allows only public https targets
+      WEBHOOK_ALLOW_PRIVATE_TARGETS: "true"
 
   notification-service:
     environment:
       <<: [*jvm, *mailpit]
       NOTIFICATION_FROM_EMAIL: noreply@swiftdrop.lk
+      WEBHOOK_ALLOW_PRIVATE_TARGETS: "true"
     depends_on:
       webhook-receiver:
         condition: service_healthy

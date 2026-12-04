@@ -1,5 +1,8 @@
 package lk.swiftdrop.merchant.service;
 
+import java.util.Optional;
+import lk.swiftdrop.common.error.ValidationException;
+import lk.swiftdrop.common.webhook.WebhookTargetPolicy;
 import java.util.UUID;
 import lk.swiftdrop.common.error.NotFoundException;
 import lk.swiftdrop.merchant.dto.InternalMerchantWebhookResponse;
@@ -23,13 +26,16 @@ public class WebhookService {
     private final MerchantWebhookEndpointRepository webhookRepository;
     private final MerchantRepository merchantRepository;
     private final ApiKeyGenerator apiKeyGenerator;
+    private final WebhookTargetPolicy targetPolicy;
 
     public WebhookService(MerchantWebhookEndpointRepository webhookRepository,
                           MerchantRepository merchantRepository,
-                          ApiKeyGenerator apiKeyGenerator) {
+                          ApiKeyGenerator apiKeyGenerator,
+                          WebhookTargetPolicy targetPolicy) {
         this.webhookRepository = webhookRepository;
         this.merchantRepository = merchantRepository;
         this.apiKeyGenerator = apiKeyGenerator;
+        this.targetPolicy = targetPolicy;
     }
 
     @Transactional(readOnly = true)
@@ -45,7 +51,14 @@ public class WebhookService {
             throw new NotFoundException("Merchant not found: " + merchantId);
         }
 
-        MerchantWebhookEndpoint endpoint = webhookRepository.findByMerchantId(merchantId)
+        // Only public https targets: the merchant picks the URL and SwiftDrop's servers call it (no SSRF)
+        targetPolicy.problem(request.webhookUrl()).ifPresent(problem -> {
+            throw new ValidationException(problem);
+        });
+
+        Optional<MerchantWebhookEndpoint> existing = webhookRepository.findByMerchantId(merchantId);
+        boolean newSecret = existing.isEmpty() || request.rotateSecret();
+        MerchantWebhookEndpoint endpoint = existing
                 .orElseGet(() -> new MerchantWebhookEndpoint(
                         UUID.randomUUID(),
                         merchantId,
@@ -54,7 +67,7 @@ public class WebhookService {
                 ));
 
         endpoint.setWebhookUrl(request.webhookUrl());
-        if (request.rotateSecret()) {
+        if (existing.isPresent() && request.rotateSecret()) {
             endpoint.setSecret(apiKeyGenerator.generateWebhookSecret());
             log.info("Rotated webhook secret for merchantId: {}", merchantId);
         }
@@ -62,10 +75,11 @@ public class WebhookService {
         MerchantWebhookEndpoint saved = webhookRepository.save(endpoint);
         log.info("Updated webhook settings for merchantId: {}", merchantId);
 
+        // The secret is shown once, when it is created or rotated; a plain URL change does not reveal it again
         return new WebhookCreatedResponse(
                 saved.getId(),
                 saved.getWebhookUrl(),
-                saved.getSecret(),
+                newSecret ? saved.getSecret() : null,
                 saved.isActive(),
                 saved.getCreatedAt()
         );
