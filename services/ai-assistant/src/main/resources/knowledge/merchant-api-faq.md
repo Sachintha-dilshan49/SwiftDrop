@@ -1,8 +1,8 @@
 # Merchant API questions
 
 ## Getting access
-Register your business as a merchant. Your account starts as PENDING until an admin approves it.
-Only an APPROVED merchant can create API keys and orders.
+Register your business as a merchant. Your application waits for review until an admin approves it.
+Only an approved merchant can create API keys and orders.
 
 ## API keys
 Create API keys in the merchant dashboard. A key is shown only once, so copy it straight away.

@@ -1,7 +1,7 @@
 # Parcel sizes, weight and packaging
 
 ## Sizes and weight limits
-SMALL: up to 5 kg. MEDIUM: up to 10 kg. LARGE: up to 20 kg. EXTRA_LARGE: up to 40 kg.
+Small: up to 5 kg. Medium: up to 10 kg. Large: up to 20 kg. Extra large: up to 40 kg.
 Parcels heavier than 40 kg cannot be sent with SwiftDrop.
 
 ## Choosing the right size

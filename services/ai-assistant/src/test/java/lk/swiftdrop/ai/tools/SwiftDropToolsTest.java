@@ -23,6 +23,7 @@ import lk.swiftdrop.ai.config.GatewayClientConfig;
 import lk.swiftdrop.ai.tools.client.GatewayClient;
 import lk.swiftdrop.ai.tools.client.GatewayProperties;
 import lk.swiftdrop.ai.tools.dto.FeeEstimate;
+import lk.swiftdrop.ai.tools.dto.MerchantOrderSummary;
 import lk.swiftdrop.ai.tools.dto.ParcelSummary;
 import lk.swiftdrop.ai.tools.dto.TrackingResult;
 import lk.swiftdrop.common.event.ParcelStatus;
@@ -267,6 +268,31 @@ class SwiftDropToolsTest {
                 .willReturn(okJson("[{\"trackingNo\":\"SD-AAAA-0001\",\"status\":\"CREATED\"}]")));
 
         assertThat(tools.myParcels(null, 50, chatContext(new ToolCallTracker()))).hasSize(1);
+    }
+
+    @Test
+    void myOrdersListsMerchantOrdersWithoutRecipientDetails() {
+        gateway.stubFor(get(urlPathEqualTo("/api/v1/merchants/me/orders")).withQueryParam("size", equalTo("2"))
+                .withHeader("Authorization", equalTo("Bearer " + TOKEN))
+                .willReturn(okJson("""
+                        {"content":[{"trackingNo":"SD-MMMM-0001","status":"OUT_FOR_DELIVERY","feeAmount":650.00,
+                          "feeCurrency":"LKR","recipientName":"Nimal Perera","recipientPhone":"0771234567",
+                          "dropoffAddress":"5 Station Road","createdAt":"2026-11-14T06:21:00Z"}]}""")));
+
+        List<MerchantOrderSummary> orders = tools.myOrders(2, chatContext(new ToolCallTracker()));
+
+        assertThat(orders).containsExactly(new MerchantOrderSummary("SD-MMMM-0001", "Out for delivery",
+                new java.math.BigDecimal("650.00"), "LKR", "14 Nov 2026, 11:51 am"));
+        assertThat(orders.toString()).doesNotContain("Nimal").doesNotContain("0771234567").doesNotContain("Station");
+    }
+
+    @Test
+    void myOrdersForAccountThatIsNotAMerchantSaysSo() {
+        gateway.stubFor(get(urlPathEqualTo("/api/v1/merchants/me/orders"))
+                .willReturn(com.github.tomakehurst.wiremock.client.WireMock.aResponse().withStatus(404)));
+
+        assertThatThrownBy(() -> tools.myOrders(null, chatContext(new ToolCallTracker())))
+                .hasMessage(SwiftDropTools.NOT_A_MERCHANT);
     }
 
     @Test
