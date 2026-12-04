@@ -13,7 +13,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("AdminUsersPage", () => {
   it("makes a customer a courier", async () => {
-    const fetchMock = vi.fn((url: string, init?: RequestInit) =>
+    const fetchMock = vi.fn((_url: string, init?: RequestInit) =>
       Promise.resolve(init?.method === "PATCH"
         ? json(200, { ...NIMAL, roles: ["COURIER", "CUSTOMER"] })
         : json(200, { content: [NIMAL], page: { totalPages: 1, totalElements: 1 } })));
@@ -31,7 +31,7 @@ describe("AdminUsersPage", () => {
   });
 
   it("does not save an account without any role", async () => {
-    const fetchMock = vi.fn(() => Promise.resolve(json(200, { content: [NIMAL], totalPages: 1 })));
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(() => Promise.resolve(json(200, { content: [NIMAL], totalPages: 1 })));
     vi.stubGlobal("fetch", fetchMock);
     render(<AdminUsersPage adminToken="admin-token" />);
 
@@ -40,7 +40,7 @@ describe("AdminUsersPage", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
     expect(screen.getByRole("alert")).toHaveTextContent("Give the account at least one role.");
-    expect(fetchMock.mock.calls.some(([, init]) => (init as RequestInit | undefined)?.method === "PATCH")).toBe(false);
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === "PATCH")).toBe(false);
   });
 
   it("shows why the list could not load", async () => {

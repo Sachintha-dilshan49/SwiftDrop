@@ -41,6 +41,9 @@ public class Assignment {
     @Column(name = "parcel_status", length = 32)
     private ParcelStatus parcelStatus;
 
+    @Column(name = "failure_reason", length = 500)
+    private String failureReason;
+
     @Column(name = "assigned_at", nullable = false, updatable = false)
     private Instant assignedAt;
 
@@ -120,7 +123,21 @@ public class Assignment {
         this.parcelStatus = parcelStatus;
     }
 
+    /** The courier's reason when the delivery failed; null otherwise. */
+    public String getFailureReason() {
+        return failureReason;
+    }
+
+    public void setFailureReason(String failureReason) {
+        this.failureReason = failureReason;
+    }
+
     public Instant getAssignedAt() {
         return assignedAt;
+    }
+
+    /** When the assignment last changed; for a finished delivery, when it was delivered or failed. */
+    public Instant getUpdatedAt() {
+        return updatedAt;
     }
 }

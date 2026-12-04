@@ -118,6 +118,9 @@ public class CourierDeliveryService {
             default -> AssignmentStatus.IN_PROGRESS;
         });
         assignment.setParcelStatus(request.status());
+        if (request.status() == ParcelStatus.FAILED) {
+            assignment.setFailureReason(request.failureReason().trim());
+        }
         Assignment saved = transactions.execute(tx -> {
             if (proofKey != null) {
                 deliveryProofRepository.save(new DeliveryProof(assignmentId, proofKey));
