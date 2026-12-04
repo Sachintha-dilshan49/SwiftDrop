@@ -76,12 +76,12 @@ spec:
               subPath: init.sql
           readinessProbe:
             exec:
-              command: ["psql", "-U", "postgres", "-c", "SELECT 1"]
+              command: ["pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
             initialDelaySeconds: 10
             periodSeconds: 5
           livenessProbe:
             exec:
-              command: ["psql", "-U", "postgres", "-c", "SELECT 1"]
+              command: ["pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
             initialDelaySeconds: 30
             periodSeconds: 15
           resources:
