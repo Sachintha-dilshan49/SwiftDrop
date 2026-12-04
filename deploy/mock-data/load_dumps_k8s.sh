@@ -12,7 +12,13 @@ DUMPS=deploy/mock-data/dumps
 DATABASES="auth_db:auth pricing_db:pricing parcel_db:parcel dispatch_db:dispatch merchant_db:merchant notification_db:notif"
 SERVICES="auth-service pricing-service parcel-service dispatch-service merchant-service notification-service"
 
-export KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
+if [ -z "${KUBECONFIG:-}" ]; then
+  if [ -r "$HOME/.kube/config" ]; then
+    export KUBECONFIG="$HOME/.kube/config"
+  else
+    export KUBECONFIG="/etc/rancher/k3s/k3s.yaml"
+  fi
+fi
 
 echo "==> Scaling down backend deployments in namespace '$NAMESPACE'..."
 kubectl scale deployment -n "$NAMESPACE" $SERVICES --replicas=0

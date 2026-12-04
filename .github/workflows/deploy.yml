@@ -71,7 +71,13 @@ jobs:
             APP_DIR="/opt/swiftdrop"
             CHART_DIR="$APP_DIR/deploy/helm/swiftdrop"
             NAMESPACE="swiftdrop"
-            export KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
+            if [ -z "${KUBECONFIG:-}" ]; then
+              if [ -r "$HOME/.kube/config" ]; then
+                export KUBECONFIG="$HOME/.kube/config"
+              else
+                export KUBECONFIG="/etc/rancher/k3s/k3s.yaml"
+              fi
+            fi
 
             # 1. Verify mandatory GitHub Secrets are populated
             for var in \
@@ -172,8 +178,20 @@ jobs:
             kubectl rollout status -n "$NAMESPACE" statefulset/postgres --timeout=180s
             kubectl wait -n "$NAMESPACE" --for=condition=ready pod/postgres-0 --timeout=180s
 
+            echo "==> Waiting for PostgreSQL TCP listener (past initial initdb restart)..."
+            for attempt in $(seq 1 24); do
+              if kubectl exec -n "$NAMESPACE" postgres-0 -- pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then
+                break
+              fi
+              if [ "$attempt" -eq 24 ]; then
+                echo "ERROR: PostgreSQL did not accept TCP connections on 127.0.0.1:5432 in time."
+                exit 1
+              fi
+              sleep 5
+            done
+
             echo "==> Syncing PostgreSQL service role passwords to GitHub Secrets..."
-            kubectl exec -n "$NAMESPACE" -i postgres-0 -- env PGPASSWORD="$POSTGRES_PASSWORD" psql -U postgres \
+            kubectl exec -n "$NAMESPACE" -i postgres-0 -- env PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U postgres \
               -v auth_pw="$AUTH_DB_PASSWORD" \
               -v pricing_pw="$PRICING_DB_PASSWORD" \
               -v parcel_pw="$PARCEL_DB_PASSWORD" \
