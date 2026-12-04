@@ -57,10 +57,10 @@ export const WebhookSettingsPage: React.FC<Props> = ({ token }) => {
   };
 
   return (
-    <div className="merchant-body" style={{ maxWidth: '840px' }}>
+    <div className="merchant-body merchant-dev-section">
       <div className="merchant-page-head">
         <div>
-          <h1>Webhook Settings</h1>
+          <h2 className="dev-card-title">Webhooks</h2>
           <p>
             Receive real-time notifications whenever parcels change status.
           </p>

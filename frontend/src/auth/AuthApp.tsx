@@ -23,6 +23,7 @@ import {
   userHasPortalRole,
 } from "./authPortals";
 import { RoleDashboard } from "../dashboard/RoleDashboard";
+import { BrandLockup } from "../components/BrandLockup";
 import { CustomerHome } from "../features/booking/CustomerHome";
 import { CourierHome } from "../features/courier/CourierHome";
 import { DispatchHome } from "../features/dispatch/DispatchHome";
@@ -197,7 +198,7 @@ export function AuthApp() {
     }
     if (route.kind === "merchant-register") {
       return (
-        <RoleDashboard role="CUSTOMER" user={session.user} onSignOut={signOut}>
+        <RoleDashboard role="CUSTOMER" user={session.user} onSignOut={signOut} greeting={false}>
           <MerchantRegisterPage
             token={session.accessToken}
             onBackToSignIn={() => navigate("/customer")}
@@ -208,7 +209,7 @@ export function AuthApp() {
     }
     if (route.kind === "merchant-pending") {
       return (
-        <RoleDashboard role="CUSTOMER" user={session.user} onSignOut={signOut}>
+        <RoleDashboard role="CUSTOMER" user={session.user} onSignOut={signOut} greeting={false}>
           <PendingApprovalPage
             token={session.accessToken}
             onOpenPortal={async () => {
@@ -268,7 +269,7 @@ export function AuthApp() {
             </p>
             <ul className="benefit-list">
               <li><BoltIcon /> Couriers in every Colombo zone, 6 AM to 11 PM</li>
-              <li><StoreIcon /> Merchants ship orders by dashboard or API</li>
+              <li><StoreIcon /> Merchants send their store orders through the SwiftDrop API</li>
               <li><SparkIcon /> Ask the AI assistant where your parcel is or what a delivery costs</li>
             </ul>
           </div>
@@ -405,7 +406,7 @@ export function AuthApp() {
               </div>
               {mode === "signup" ? (
                 <>
-                  <p className="field-hint">At least 12 characters, including a number.</p>
+                  <p className="field-hint">At least 12 characters.</p>
                   <label className="terms-check">
                     <input
                       type="checkbox"
@@ -413,7 +414,7 @@ export function AuthApp() {
                       onChange={(event) => setAcceptedTerms(event.target.checked)}
                       required
                     />
-                    <span>I agree to the terms and the privacy policy</span>
+                    <span>I agree that SwiftDrop may use these details to deliver my parcels</span>
                   </label>
                 </>
               ) : (
@@ -460,15 +461,6 @@ export function AuthApp() {
   );
 }
 
-function BrandLockup() {
-  return (
-    <div className="brand-lockup">
-      <span className="brand-mark" aria-hidden="true"><BrandIcon /></span>
-      <span>SwiftDrop</span>
-    </div>
-  );
-}
-
 function GoogleIcon() {
   return (
     <svg className="google-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -476,15 +468,6 @@ function GoogleIcon() {
       <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.65l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.28-1.93-6.15-4.53H2.16v2.84A11 11 0 0 0 12 23Z" />
       <path fill="#FBBC05" d="M5.85 14.11a6.6 6.6 0 0 1 0-4.22V7.05H2.16a11 11 0 0 0 0 9.9l3.69-2.84Z" />
       <path fill="#EA4335" d="M12 5.36c1.62 0 3.06.56 4.2 1.64l3.15-3.15C17.45 2.07 14.97 1 12 1a11 11 0 0 0-9.84 6.05l3.69 2.84c.87-2.6 3.29-4.53 6.15-4.53Z" />
-    </svg>
-  );
-}
-
-function BrandIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M4 12h12m-5-5 5 5-5 5" />
-      <path d="M12 3.5a8.5 8.5 0 1 0 8.5 8.5" />
     </svg>
   );
 }

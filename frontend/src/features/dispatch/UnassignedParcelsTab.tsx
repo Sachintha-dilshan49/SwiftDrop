@@ -44,7 +44,7 @@ export function UnassignedParcelsTab({ token }: { token: string }) {
     <section className="dispatch-card" aria-labelledby="unassigned-title">
       <div className="dispatch-card-heading">
         <h2 id="unassigned-title">Waiting for a courier</h2>
-        {parcels && <span>{parcels.length} parcels</span>}
+        {parcels && <span>{parcels.length} {parcels.length === 1 ? "parcel" : "parcels"}</span>}
       </div>
 
       {notice && <p className="dispatch-success" role="status">{notice}</p>}

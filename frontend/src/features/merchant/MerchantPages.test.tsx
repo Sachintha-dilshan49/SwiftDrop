@@ -173,7 +173,7 @@ describe('MerchantDashboardPage', () => {
 
     await userEvent.click(screen.getByRole('tab', { name: 'Developer settings' }));
     expect(screen.getByText(/merchant-api\/orders/)).toBeInTheDocument();
-    expect(await screen.findByRole('heading', { name: 'Merchant API Keys' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'API keys' })).toBeInTheDocument();
   });
 
   it('works out the summary numbers in Sri Lanka days', () => {
@@ -273,5 +273,29 @@ describe('WebhookSettingsPage', () => {
 
     expect(await screen.findByText(/New signing secret/)).toBeInTheDocument();
     expect(screen.getByDisplayValue('whsec_new')).toBeInTheDocument();
+  });
+});
+
+describe('AdminMerchantsPage decisions', () => {
+  it('lists approved merchants newest first and shows rejected applications with their reason', async () => {
+    stubApi({
+      'status=PENDING': () => json(200, { content: [] }),
+      'status=APPROVED': () => json(200, { content: [
+        { ...MERCHANT, id: 'a-1', businessName: 'Older Shop', updatedAt: '2026-09-04T04:00:00Z' },
+        { ...MERCHANT, id: 'a-2', businessName: 'Newer Shop', updatedAt: '2026-12-04T04:00:00Z' },
+      ] }),
+      'status=REJECTED': () => json(200, { content: [
+        { ...MERCHANT, id: 'r-1', businessName: 'QuickFix Mobile Parts', status: 'REJECTED', rejectionReason: 'BRN not valid' },
+      ] }),
+    });
+    render(<AdminMerchantsPage adminToken="t" />);
+
+    const approvedTable = within(await screen.findByRole('region', { name: 'Approved merchants' }));
+    const rows = await approvedTable.findAllByRole('row');
+    expect(rows[1]).toHaveTextContent('Newer Shop');
+    expect(rows[2]).toHaveTextContent('Older Shop');
+    const rejected = within(await screen.findByRole('region', { name: 'Rejected applications' }));
+    expect(rejected.getByText('QuickFix Mobile Parts')).toBeInTheDocument();
+    expect(rejected.getByText('BRN not valid')).toBeInTheDocument();
   });
 });

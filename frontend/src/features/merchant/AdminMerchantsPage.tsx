@@ -28,6 +28,7 @@ function formatDate(iso?: string): string {
 export const AdminMerchantsPage: React.FC<Props> = ({ adminToken }) => {
   const [pending, setPending] = useState<MerchantResponse[]>([]);
   const [approved, setApproved] = useState<MerchantResponse[]>([]);
+  const [rejected, setRejected] = useState<MerchantResponse[]>([]);
   const [loading, setLoading] = useState(Boolean(adminToken));
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -40,12 +41,15 @@ export const AdminMerchantsPage: React.FC<Props> = ({ adminToken }) => {
     setLoading(true);
     setError(null);
     try {
-      const [pendingPage, approvedPage] = await Promise.all([
+      const [pendingPage, approvedPage, rejectedPage] = await Promise.all([
         merchantApi.listPendingMerchants(adminToken, 'PENDING', 0, PAGE_SIZE),
         merchantApi.listPendingMerchants(adminToken, 'APPROVED', 0, PAGE_SIZE),
+        // Rejected applications are extra information: the page still works if they cannot be loaded
+        merchantApi.listPendingMerchants(adminToken, 'REJECTED', 0, PAGE_SIZE).catch(() => null),
       ]);
       setPending(pendingPage?.content ?? []);
-      setApproved(approvedPage?.content ?? []);
+      setApproved(newestDecisionFirst(approvedPage?.content ?? []));
+      setRejected(newestDecisionFirst(rejectedPage?.content ?? []));
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Could not load the merchants. Please try again.');
     } finally {
@@ -255,6 +259,38 @@ export const AdminMerchantsPage: React.FC<Props> = ({ adminToken }) => {
           </table>
         </div>
       </section>
+
+      {rejected.length > 0 && (
+        <section aria-labelledby="rejected-title">
+          <div className="merchant-admin-heading">
+            <h2 id="rejected-title">Rejected applications</h2>
+          </div>
+          <div className="merchant-card-box">
+            <table className="merchant-table">
+              <thead>
+                <tr><th>Merchant</th><th>BRN</th><th>Contact</th><th>Reason</th><th>Rejected</th></tr>
+              </thead>
+              <tbody>
+                {rejected.map((m) => (
+                  <tr key={m.id}>
+                    <td><strong>{m.businessName}</strong></td>
+                    <td><code>{m.businessRegNo}</code></td>
+                    <td>{m.contactName}<br /><span className="merchant-muted">{m.phone}</span></td>
+                    <td>{m.rejectionReason || 'Not given'}</td>
+                    <td>{formatDate(m.updatedAt ?? m.createdAt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
     </div>
   );
 };
+
+/** Most recently approved or rejected first. */
+function newestDecisionFirst(merchants: MerchantResponse[]): MerchantResponse[] {
+  const decided = (m: MerchantResponse) => Date.parse(m.updatedAt ?? m.createdAt) || 0;
+  return [...merchants].sort((a, b) => decided(b) - decided(a));
+}

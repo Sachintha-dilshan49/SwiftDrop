@@ -34,7 +34,7 @@ const dashboardContent: Record<DashboardRole, DashboardContent> = {
   ADMIN: {
     label: "Admin portal",
     heading: "Platform overview",
-    description: "SwiftDrop operations across Colombo today.",
+    description: "Review merchant applications and see the approved merchants.",
   },
 };
 
@@ -44,9 +44,11 @@ type RoleDashboardProps = {
   onSignOut: () => void;
   /** The role's screen. */
   children: ReactNode;
+  /** False for pages with their own heading (merchant registration), so the greeting is not shown above it. */
+  greeting?: boolean;
 };
 
-export function RoleDashboard({ role, user, onSignOut, children }: RoleDashboardProps) {
+export function RoleDashboard({ role, user, onSignOut, children, greeting: showGreeting = true }: RoleDashboardProps) {
   const content = dashboardContent[role];
   const portalPath = (portalRole: DashboardRole) => dashboardPathForRoles([portalRole]) ?? "/";
   const portals = (Object.keys(dashboardContent) as DashboardRole[])
@@ -65,13 +67,15 @@ export function RoleDashboard({ role, user, onSignOut, children }: RoleDashboard
       />
 
       <main className="dashboard-main">
-        <div className="dashboard-heading">
-          <div>
-            <p className="dashboard-eyebrow">{content.label}</p>
-            <h1>{greeting()}, {user.fullName.split(/\s+/)[0]}</h1>
-            <p>{content.description}</p>
+        {showGreeting && (
+          <div className="dashboard-heading">
+            <div>
+              <p className="dashboard-eyebrow">{content.label}</p>
+              <h1>{greeting()}, {user.fullName.split(/\s+/)[0]}</h1>
+              <p>{content.description}</p>
+            </div>
           </div>
-        </div>
+        )}
 
         {children}
       </main>

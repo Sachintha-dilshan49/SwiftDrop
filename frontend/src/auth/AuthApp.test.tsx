@@ -101,7 +101,7 @@ describe("AuthApp", () => {
     expect(screen.getByLabelText("Password")).toHaveAttribute("minLength", "12");
     expect(screen.getByLabelText("Full name")).toBeRequired();
     expect(screen.getByLabelText("Mobile number")).toBeRequired();
-    expect(screen.getByLabelText("I agree to the terms and the privacy policy")).toBeRequired();
+    expect(screen.getByLabelText("I agree that SwiftDrop may use these details to deliver my parcels")).toBeRequired();
   });
 
   it("opens the customer dashboard after signup", async () => {
@@ -117,7 +117,7 @@ describe("AuthApp", () => {
     fireEvent.change(screen.getByLabelText("Email"), { target: { value: "demo@example.test" } });
     fireEvent.change(screen.getByLabelText("Mobile number"), { target: { value: "+94771234567" } });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "a-very-long-password" } });
-    fireEvent.click(screen.getByLabelText("I agree to the terms and the privacy policy"));
+    fireEvent.click(screen.getByLabelText("I agree that SwiftDrop may use these details to deliver my parcels"));
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
 
     expect(await screen.findByRole("heading", { name: /^Good (morning|afternoon|evening), Demo$/ })).toBeInTheDocument();
