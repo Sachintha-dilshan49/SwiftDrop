@@ -72,7 +72,7 @@ public class CourierDeliveryService {
     }
 
     /**
-     * Stores the optional proof photo, moves the parcel through parcel-service, then records the result.
+     * Stores the proof photo (required for DELIVERED, optional otherwise), moves the parcel through parcel-service, then records the result.
      * Not one transaction: the remote calls must not hold a database connection, and nothing is recorded
      * until parcel-service has accepted the new status. A photo whose status change is rejected is deleted.
      *
@@ -93,6 +93,12 @@ public class CourierDeliveryService {
         if (!AssignmentStatus.ACTIVE.contains(assignment.getStatus())) {
             throw new ConflictException("delivery-closed", "Delivery closed",
                     "Delivery " + assignmentId + " is already " + assignment.getStatus() + ".");
+        }
+
+        // A delivery is only complete with proof: the photo is what settles a "never arrived" complaint
+        if (request.status() == ParcelStatus.DELIVERED && photo == null) {
+            throw new ValidationException("A delivered parcel needs a proof photo.",
+                    List.of(new FieldErrorDetail("photo", "is required when status is DELIVERED")));
         }
 
         String proofKey = photo == null ? null : proofStorage.store(assignmentId, photo, photoType);

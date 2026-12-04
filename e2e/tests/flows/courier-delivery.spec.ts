@@ -71,7 +71,7 @@ test('courierDeliversAParcelAndEveryoneIsTold', async ({ request }) => {
   ).toBe(403);
 
   // Status machine: no skipping ahead
-  expect((await courierUpdate(request, rider.session, assignment.id, 'DELIVERED')).status()).toBe(409);
+  expect((await courierUpdate(request, rider.session, assignment.id, 'DELIVERED', { photo: tinyPng })).status()).toBe(409);
 
   // The happy path, with a proof photo on pickup
   await expectStatus(
@@ -88,7 +88,7 @@ test('courierDeliversAParcelAndEveryoneIsTold', async ({ request }) => {
   // FAILED needs a reason
   expect((await courierUpdate(request, rider.session, assignment.id, 'FAILED')).status()).toBe(400);
   await expectStatus(
-    await courierUpdate(request, rider.session, assignment.id, 'DELIVERED', { recipientName: 'E2E Recipient' }),
+    await courierUpdate(request, rider.session, assignment.id, 'DELIVERED', { recipientName: 'E2E Recipient', photo: tinyPng }),
     200,
     'DELIVERED',
   );
