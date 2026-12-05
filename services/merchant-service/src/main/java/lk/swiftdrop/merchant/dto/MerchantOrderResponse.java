@@ -15,7 +15,9 @@ public record MerchantOrderResponse(
         String status,
         BigDecimal feeAmount,
         String feeCurrency,
-        Instant createdAt
+        Instant createdAt,
+        String failureReason,
+        Instant updatedAt
 ) {
     public static MerchantOrderResponse from(MerchantOrder order) {
         return new MerchantOrderResponse(
@@ -28,7 +30,9 @@ public record MerchantOrderResponse(
                 order.getStatus(),
                 order.getFeeAmount(),
                 order.getFeeCurrency(),
-                order.getCreatedAt()
+                order.getCreatedAt(),
+                order.getFailureReason(),
+                order.getUpdatedAt()
         );
     }
 }

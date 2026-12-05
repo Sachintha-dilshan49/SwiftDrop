@@ -61,6 +61,9 @@ public class MerchantOrderStatusService {
         log.info("Order {} of parcel {}: {} -> {}", order.getId(), event.trackingNo(), order.getStatus(),
                 event.toStatus());
         order.setStatus(event.toStatus().name());
+        if (event.toStatus() == ParcelStatus.FAILED) {
+            order.setFailureReason(event.failureReason());
+        }
         orderRepository.save(order);
     }
 

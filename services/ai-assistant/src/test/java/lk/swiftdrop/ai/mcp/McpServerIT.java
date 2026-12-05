@@ -112,7 +112,7 @@ class McpServerIT {
                 {"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}""")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.result.tools[*].name",
-                        Matchers.containsInAnyOrder("track_parcel", "estimate_fee", "my_parcels", "my_orders",
+                        Matchers.containsInAnyOrder("track_parcel", "estimate_fee", "my_parcels", "my_orders", "my_parcel_details",
                                 "search_help_articles")));
     }
 

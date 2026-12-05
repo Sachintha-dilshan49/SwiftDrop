@@ -261,7 +261,10 @@ function OrderList(props: {
                 <td><strong>{o.recipientName}</strong><br /><span className="merchant-muted">{o.recipientPhone}</span></td>
                 <td>{o.dropoffAddress}</td>
                 <td>{money(o.feeAmount, o.feeCurrency)}</td>
-                <td>{isParcelStatus(o.status) ? <StatusBadge status={o.status} /> : o.status}</td>
+                <td>
+                  {isParcelStatus(o.status) ? <StatusBadge status={o.status} /> : o.status}
+                  {o.status === 'FAILED' && o.failureReason && <div className="merchant-muted merchant-failure">{o.failureReason}</div>}
+                </td>
                 <td className="merchant-muted">{SL_TIME.format(new Date(o.createdAt))}</td>
               </tr>
             ))}

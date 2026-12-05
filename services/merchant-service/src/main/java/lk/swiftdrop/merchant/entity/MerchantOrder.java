@@ -40,6 +40,9 @@ public class MerchantOrder {
     @Column(name = "status", nullable = false, length = 30)
     private String status = "CREATED";
 
+    @Column(name = "failure_reason", length = 500)
+    private String failureReason;
+
     @Column(name = "fee_amount", precision = 10, scale = 2)
     private BigDecimal feeAmount;
 
@@ -152,6 +155,15 @@ public class MerchantOrder {
 
     public void setStatus(String status) {
         this.status = status;
+    }
+
+    /** The courier's reason when the delivery failed; null otherwise. */
+    public String getFailureReason() {
+        return failureReason;
+    }
+
+    public void setFailureReason(String failureReason) {
+        this.failureReason = failureReason;
     }
 
     public BigDecimal getFeeAmount() {

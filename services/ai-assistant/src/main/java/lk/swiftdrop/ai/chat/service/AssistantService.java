@@ -138,6 +138,7 @@ public class AssistantService {
 
         ChatClient.ChatClientRequestSpec prompt = client(model)
                 .prompt()
+                .system(SystemPrompts.forRoles(caller.getClaimAsStringList("roles")))
                 .user(request.message())
                 .advisors(advisor -> advisor.param(ChatMemory.CONVERSATION_ID, memoryKey))
                 .toolContext(Map.of(

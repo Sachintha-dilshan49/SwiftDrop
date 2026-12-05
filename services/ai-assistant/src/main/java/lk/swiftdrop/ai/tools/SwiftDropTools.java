@@ -9,6 +9,7 @@ import java.util.regex.Pattern;
 import lk.swiftdrop.ai.tools.client.GatewayClient;
 import lk.swiftdrop.ai.tools.dto.FeeEstimate;
 import lk.swiftdrop.ai.tools.dto.MerchantOrderSummary;
+import lk.swiftdrop.ai.tools.dto.ParcelDetails;
 import lk.swiftdrop.ai.tools.dto.ParcelSummary;
 import lk.swiftdrop.ai.tools.dto.TrackingResult;
 import lk.swiftdrop.common.event.ParcelStatus;
@@ -32,6 +33,7 @@ public class SwiftDropTools {
     public static final String ESTIMATE_FEE = "estimate_fee";
     public static final String MY_PARCELS = "my_parcels";
     public static final String MY_ORDERS = "my_orders";
+    public static final String MY_PARCEL_DETAILS = "my_parcel_details";
 
     static final Pattern TRACKING_NO = Pattern.compile("^SD-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$");
     static final int MAX_ZONE_LENGTH = 64;
@@ -40,6 +42,8 @@ public class SwiftDropTools {
     static final String DEFAULT_SPEED = "STANDARD";
     static final BigDecimal MAX_WEIGHT_KG = BigDecimal.valueOf(40);
     static final int MAX_PARCELS = 10;
+    /** How many of the caller's newest parcels my_parcel_details looks through. */
+    static final int OWN_PARCELS_SEARCHED = 100;
     static final String NOT_A_MERCHANT = "This account is not an approved SwiftDrop merchant, so it has no store orders.";
     static final String UNEXPECTED_RESPONSE = "SwiftDrop returned an unexpected answer. Try again later.";
 
@@ -125,8 +129,9 @@ public class SwiftDropTools {
     }
 
     @Tool(name = MY_PARCELS, description = """
-            List the parcels the signed-in user booked as a customer, most recent first, with tracking number, \
-            status and booking date. For a merchant's store orders use my_orders instead.""")
+            List the parcels the signed-in user booked as a customer, most recent first: tracking number, status, \
+            booking date, last update, size, weight and fee. Use it for "my latest parcel", "my recent parcels" or \
+            "my failed delivery" (with status FAILED). For a merchant's store orders use my_orders instead.""")
     public List<ParcelSummary> myParcels(
             @ToolParam(required = false, description = "Only parcels with this status") ParcelStatus status,
             @ToolParam(required = false, description = "How many parcels to return, 1 to 10 (default 5)") Integer limit,
@@ -148,14 +153,70 @@ public class SwiftDropTools {
                 break;
             }
             parcels.add(new ParcelSummary(text(item, "trackingNo"), FriendlyText.statusLabel(text(item, "status")),
-                    FriendlyText.time(text(item, "createdAt"))));
+                    FriendlyText.time(text(item, "createdAt")), FriendlyText.time(text(item, "updatedAt")),
+                    FriendlyText.words(text(item, "size")), decimal(item.path("weightKg")),
+                    money(item.path("feeAmount")), item.path("feeCurrency").asString("LKR")));
         }
         return parcels;
     }
 
+    @Tool(name = MY_PARCEL_DETAILS, description = """
+            Full details of one of the signed-in user's own parcels by tracking number: status and what it means, \
+            the courier's reason if the delivery failed, size, weight, fee and every status change with its time. \
+            Use it when the user asks about one of their parcels in detail, e.g. why their latest delivery failed. \
+            Get the tracking number from my_parcels first if the user did not give one.""")
+    public ParcelDetails myParcelDetails(
+            @ToolParam(description = "Tracking number in the format SD-XXXX-XXXX") String trackingNo,
+            ToolContext toolContext) {
+        String token = ToolCaller.beginSignedIn(toolContext, MY_PARCEL_DETAILS);
+        String normalized = trackingNo == null ? "" : trackingNo.trim().toUpperCase(Locale.ROOT);
+        if (!TRACKING_NO.matcher(normalized).matches()) {
+            throw new ToolFailureException("A tracking number looks like SD-7K3Q-9P2M. Ask the user to check it.");
+        }
+        // parcel-service lists only the caller's own parcels, so finding it here is also the ownership check
+        JsonNode list = gateway.get(uri -> uri.path("/api/v1/parcels").queryParam("size", OWN_PARCELS_SEARCHED).build(),
+                token);
+        String id = null;
+        for (JsonNode item : (list.isArray() ? list : list.path("content")).values()) {
+            if (normalized.equals(text(item, "trackingNo"))) {
+                id = text(item, "id");
+                break;
+            }
+        }
+        if (id == null) {
+            throw new ToolFailureException("That parcel is not one of this user's recent parcels. For any parcel, "
+                    + "track_parcel shows its status.");
+        }
+        String parcelId = id;
+        JsonNode body = gateway.get(uri -> uri.path("/api/v1/parcels/{id}").build(parcelId), token);
+
+        List<TrackingResult.HistoryEntry> history = new ArrayList<>();
+        for (JsonNode entry : body.path("history").values()) {
+            history.add(new TrackingResult.HistoryEntry(FriendlyText.statusLabel(text(entry, "status")),
+                    FriendlyText.time(text(entry, "createdAt", "occurredAt"))));
+        }
+        String status = text(body, "status");
+        return new ParcelDetails(normalized, FriendlyText.statusLabel(status), FriendlyText.statusMeaning(status),
+                text(body, "failureReason"), FriendlyText.time(text(body, "createdAt")),
+                FriendlyText.time(text(body, "updatedAt")), FriendlyText.words(text(body, "size")),
+                decimal(body.path("weightKg")), money(body.path("feeAmount")), body.path("feeCurrency").asString("LKR"),
+                history);
+    }
+
+    private static BigDecimal decimal(JsonNode node) {
+        return node.isNumber() ? node.asDecimal() : null;
+    }
+
+    private static BigDecimal money(JsonNode node) {
+        return node.isNumber() ? node.asDecimal().setScale(2, RoundingMode.HALF_UP) : null;
+    }
+
     @Tool(name = MY_ORDERS, description = """
             List the signed-in merchant's most recent store orders (created through the Merchant API), most recent \
-            first, with tracking number, status, fee and creation date. Only approved merchants have orders.""")
+            first: tracking number, status and its meaning, the courier's reason if the delivery failed, fee, \
+            creation date and last update. Use it when a merchant asks about "my latest parcel", "my orders" or \
+            "a failed delivery". For an order's full status history call track_parcel with its tracking number. \
+            Only approved merchants have orders.""")
     public List<MerchantOrderSummary> myOrders(
             @ToolParam(required = false, description = "How many orders to return, 1 to 10 (default 5)") Integer limit,
             ToolContext toolContext) {
@@ -177,11 +238,15 @@ public class SwiftDropTools {
                 break;
             }
             JsonNode fee = item.path("feeAmount");
+            String status = text(item, "status");
             orders.add(new MerchantOrderSummary(text(item, "trackingNo"),
-                    FriendlyText.statusLabel(text(item, "status")),
-                    fee.isNumber() ? fee.asDecimal().setScale(2, RoundingMode.HALF_UP) : null,
+                    FriendlyText.statusLabel(status),
+                    FriendlyText.statusMeaning(status),
+                    text(item, "failureReason"),
+                    money(fee),
                     item.path("feeCurrency").asString("LKR"),
-                    FriendlyText.time(text(item, "createdAt"))));
+                    FriendlyText.time(text(item, "createdAt")),
+                    FriendlyText.time(text(item, "updatedAt"))));
         }
         return orders;
     }
