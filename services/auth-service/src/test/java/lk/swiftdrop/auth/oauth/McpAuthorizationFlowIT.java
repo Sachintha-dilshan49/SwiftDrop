@@ -200,6 +200,34 @@ class McpAuthorizationFlowIT {
         assertThat(query(URI.create(allowed.getResponse().getRedirectedUrl()))).containsKey("code");
     }
 
+    @Test
+    void claudeCanRegisterWithAScopeAndAuthorizeWithIt() throws Exception {
+        // Claude registers with a scope (from scopes_supported, or its own); refusing it broke the connection
+        JsonNode client = readJson(mvc.perform(post("/oauth2/register").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"client_name":"Claude","redirect_uris":["%s"],
+                                 "grant_types":["authorization_code","refresh_token"],"response_types":["code"],
+                                 "token_endpoint_auth_method":"none","scope":"mcp claudeai"}
+                                """.formatted(REDIRECT)))
+                .andExpect(status().isCreated()).andReturn());
+        assertThat(client.path("scope").asString()).contains("mcp").contains("claudeai");
+
+        MockHttpSession session = new MockHttpSession();
+        mvc.perform(authorizeRequest(client.path("client_id").asString(), "claudeai").session(session))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(result -> assertThat(result.getResponse().getRedirectedUrl()).isEqualTo(ISSUER + "/oauth2/login"));
+    }
+
+    @Test
+    void registrationWithMalformedScopeIsRefused() throws Exception {
+        mvc.perform(post("/oauth2/register").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"client_name":"Bad","redirect_uris":["%s"],"token_endpoint_auth_method":"none",
+                                 "scope":"mcp <script>"}
+                                """.formatted(REDIRECT)))
+                .andExpect(status().isBadRequest());
+    }
+
     private String register() throws Exception {
         JsonNode client = readJson(mvc.perform(post("/oauth2/register").contentType(MediaType.APPLICATION_JSON)
                         .content("""

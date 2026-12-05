@@ -74,6 +74,9 @@ public class AuthorizationServerConfig {
                                 .authenticationProviders(providers -> providers.forEach(provider -> {
                                     if (provider instanceof OAuth2ClientRegistrationAuthenticationProvider dcr) {
                                         dcr.setRegisteredClientConverter(new McpClientRegistrationConverter(properties));
+                                        // MCP clients such as Claude send a scope when they register; the default
+                                        // validator refuses any scope, which made Claude's registration fail
+                                        dcr.setAuthenticationValidator(McpClientRegistrationConverter.VALIDATOR);
                                     }
                                 }))))
                 .authorizeHttpRequests(requests -> requests
