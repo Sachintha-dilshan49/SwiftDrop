@@ -55,6 +55,8 @@ test('aiAppConnectsWithSignInWithSwiftDropAndCallsTools', async ({ request }) =>
       data: {
         client_name: 'E2E MCP client', redirect_uris: [redirectUri], grant_types: ['authorization_code', 'refresh_token'],
         response_types: ['code'], token_endpoint_auth_method: 'none',
+        // Claude sends a scope when it registers
+        scope: resource.scopes_supported.join(' '),
       },
     });
     expect(registered.status()).toBe(201);
