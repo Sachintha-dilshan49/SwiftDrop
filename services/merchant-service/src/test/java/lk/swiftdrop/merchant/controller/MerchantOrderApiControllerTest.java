@@ -138,7 +138,7 @@ class MerchantOrderApiControllerTest {
         UUID parcelId = UUID.randomUUID();
         MerchantOrderResponse orderResponse = new MerchantOrderResponse(
                 orderId, parcelId, "SD-123456", "Kamal Perera", "0771234567",
-                "456 Kandy Rd, Kelaniya", "CREATED", new BigDecimal("550.00"), "LKR", Instant.now()
+                "456 Kandy Rd, Kelaniya", "CREATED", new BigDecimal("550.00"), "LKR", Instant.now(), null, null
         );
 
         when(merchantOrderService.createOrder(eq(merchant), any())).thenReturn(orderResponse);
@@ -183,7 +183,7 @@ class MerchantOrderApiControllerTest {
         UUID parcelId = UUID.randomUUID();
         MerchantOrderResponse orderResponse = new MerchantOrderResponse(
                 orderId, parcelId, "SD-123456", "Kamal Perera", "0771234567",
-                "456 Kandy Rd, Kelaniya", "CREATED", new BigDecimal("550.00"), "LKR", Instant.now()
+                "456 Kandy Rd, Kelaniya", "CREATED", new BigDecimal("550.00"), "LKR", Instant.now(), null, null
         );
 
         when(merchantOrderService.createOrder(eq(merchant), any())).thenReturn(orderResponse);

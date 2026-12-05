@@ -51,6 +51,9 @@ export interface MerchantOrderResponse {
   feeAmount: number;
   feeCurrency: string;
   createdAt: string;
+  /** The courier's reason when the delivery failed. */
+  failureReason?: string | null;
+  updatedAt?: string | null;
 }
 
 export interface WebhookSettingsResponse {

@@ -24,6 +24,7 @@ import lk.swiftdrop.ai.tools.client.GatewayClient;
 import lk.swiftdrop.ai.tools.client.GatewayProperties;
 import lk.swiftdrop.ai.tools.dto.FeeEstimate;
 import lk.swiftdrop.ai.tools.dto.MerchantOrderSummary;
+import lk.swiftdrop.ai.tools.dto.ParcelDetails;
 import lk.swiftdrop.ai.tools.dto.ParcelSummary;
 import lk.swiftdrop.ai.tools.dto.TrackingResult;
 import lk.swiftdrop.common.event.ParcelStatus;
@@ -258,7 +259,9 @@ class SwiftDropToolsTest {
         List<ParcelSummary> parcels = tools.myParcels(ParcelStatus.IN_TRANSIT, 2, chatContext(new ToolCallTracker()));
 
         assertThat(parcels).extracting(ParcelSummary::trackingNo).containsExactly("SD-AAAA-0001", "SD-AAAA-0002");
-        assertThat(parcels.getFirst()).isEqualTo(new ParcelSummary("SD-AAAA-0001", "In transit", "30 Oct 2026, 3:30 pm"));
+        assertThat(parcels.getFirst().trackingNo()).isEqualTo("SD-AAAA-0001");
+        assertThat(parcels.getFirst().status()).isEqualTo("In transit");
+        assertThat(parcels.getFirst().bookedOn()).isEqualTo("30 Oct 2026, 3:30 pm");
         assertThat(parcels.toString()).doesNotContain("0771234567");
     }
 
@@ -271,18 +274,71 @@ class SwiftDropToolsTest {
     }
 
     @Test
+    void myParcelsIncludesFeeSizeAndLastUpdateButNoPersonalData() {
+        gateway.stubFor(get(urlPathEqualTo("/api/v1/parcels")).willReturn(okJson("""
+                {"content":[{"id":"p-1","trackingNo":"SD-AAAA-0001","status":"FAILED","size":"SMALL","weightKg":1.4,
+                  "feeAmount":480,"feeCurrency":"LKR","recipientName":"Methmi Karunaratne","recipientPhone":"0771234567",
+                  "dropoffAddress":"49 Hotel Road","createdAt":"2026-12-02T07:40:00Z","updatedAt":"2026-12-03T10:00:00Z"}]}""")));
+
+        ParcelSummary parcel = tools.myParcels(ParcelStatus.FAILED, 1, chatContext(new ToolCallTracker())).getFirst();
+
+        assertThat(parcel).isEqualTo(new ParcelSummary("SD-AAAA-0001", "Delivery failed", "2 Dec 2026, 1:10 pm",
+                "3 Dec 2026, 3:30 pm", "Small", new java.math.BigDecimal("1.4"), new java.math.BigDecimal("480.00"), "LKR"));
+        assertThat(parcel.toString()).doesNotContain("Methmi").doesNotContain("0771234567").doesNotContain("Hotel Road");
+        gateway.verify(getRequestedFor(urlPathEqualTo("/api/v1/parcels")).withQueryParam("status", equalTo("FAILED")));
+    }
+
+    @Test
+    void myParcelDetailsGivesTheFailureReasonAndHistoryOfTheUsersOwnParcel() {
+        gateway.stubFor(get(urlPathEqualTo("/api/v1/parcels")).withQueryParam("size", equalTo("100")).willReturn(okJson("""
+                {"content":[{"id":"p-9","trackingNo":"SD-AAAA-2229","status":"FAILED"}]}""")));
+        gateway.stubFor(get(urlPathEqualTo("/api/v1/parcels/p-9")).willReturn(okJson("""
+                {"id":"p-9","trackingNo":"SD-AAAA-2229","status":"FAILED","failureReason":"Nobody at home",
+                 "size":"MEDIUM","weightKg":3,"feeAmount":650,"feeCurrency":"LKR",
+                 "recipientName":"Nimal Perera","recipientPhone":"0771234567","dropoffAddress":"5 Station Road",
+                 "createdAt":"2026-12-02T04:00:00Z","updatedAt":"2026-12-02T12:00:00Z",
+                 "history":[{"status":"CREATED","note":"Delivery booking created","createdAt":"2026-12-02T04:00:00Z"},
+                            {"status":"FAILED","note":"Gate locked, called Nimal","createdAt":"2026-12-02T12:00:00Z"}]}""")));
+
+        ParcelDetails details = tools.myParcelDetails(" sd-aaaa-2229 ", chatContext(new ToolCallTracker()));
+
+        assertThat(details.status()).isEqualTo("Delivery failed");
+        assertThat(details.failureReason()).isEqualTo("Nobody at home");
+        assertThat(details.fee()).isEqualByComparingTo("650.00");
+        assertThat(details.history()).extracting(TrackingResult.HistoryEntry::status).containsExactly("Booked", "Delivery failed");
+        assertThat(details.toString()).doesNotContain("Nimal").doesNotContain("0771234567").doesNotContain("Station")
+                .doesNotContain("Gate locked");
+        gateway.verify(getRequestedFor(urlPathEqualTo("/api/v1/parcels/p-9")).withHeader("Authorization", equalTo("Bearer " + TOKEN)));
+    }
+
+    @Test
+    void myParcelDetailsOfSomeoneElsesParcelIsRefusedWithoutLookingItUp() {
+        gateway.stubFor(get(urlPathEqualTo("/api/v1/parcels")).willReturn(okJson("{\"content\":[]}")));
+
+        assertThatThrownBy(() -> tools.myParcelDetails("SD-BBBB-2222", chatContext(new ToolCallTracker())))
+                .hasMessageContaining("not one of this user's recent parcels");
+        gateway.verify(0, getRequestedFor(urlPathEqualTo("/api/v1/parcels/SD-BBBB-2222")));
+    }
+
+    @Test
     void myOrdersListsMerchantOrdersWithoutRecipientDetails() {
         gateway.stubFor(get(urlPathEqualTo("/api/v1/merchants/me/orders")).withQueryParam("size", equalTo("2"))
                 .withHeader("Authorization", equalTo("Bearer " + TOKEN))
                 .willReturn(okJson("""
                         {"content":[{"trackingNo":"SD-MMMM-0001","status":"OUT_FOR_DELIVERY","feeAmount":650.00,
                           "feeCurrency":"LKR","recipientName":"Nimal Perera","recipientPhone":"0771234567",
-                          "dropoffAddress":"5 Station Road","createdAt":"2026-11-14T06:21:00Z"}]}""")));
+                          "dropoffAddress":"5 Station Road","createdAt":"2026-11-14T06:21:00Z"},
+                         {"trackingNo":"SD-MMMM-2222","status":"FAILED","feeAmount":400,"feeCurrency":"LKR",
+                          "failureReason":"Shop closed","createdAt":"2026-11-13T06:21:00Z",
+                          "updatedAt":"2026-11-13T12:00:00Z"}]}""")));
 
         List<MerchantOrderSummary> orders = tools.myOrders(2, chatContext(new ToolCallTracker()));
 
-        assertThat(orders).containsExactly(new MerchantOrderSummary("SD-MMMM-0001", "Out for delivery",
-                new java.math.BigDecimal("650.00"), "LKR", "14 Nov 2026, 11:51 am"));
+        assertThat(orders.getFirst()).isEqualTo(new MerchantOrderSummary("SD-MMMM-0001", "Out for delivery",
+                "A courier is bringing the parcel to the recipient today.", null,
+                new java.math.BigDecimal("650.00"), "LKR", "14 Nov 2026, 11:51 am", null));
+        assertThat(orders.get(1).failureReason()).isEqualTo("Shop closed");
+        assertThat(orders.get(1).status()).isEqualTo("Delivery failed");
         assertThat(orders.toString()).doesNotContain("Nimal").doesNotContain("0771234567").doesNotContain("Station");
     }
 

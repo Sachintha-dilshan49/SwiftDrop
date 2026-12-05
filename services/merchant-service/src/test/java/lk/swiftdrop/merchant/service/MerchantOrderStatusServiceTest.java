@@ -44,9 +44,11 @@ class MerchantOrderStatusServiceTest {
     void failedDeliveryEndsTheOrder() {
         MerchantOrder order = orderWithStatus("OUT_FOR_DELIVERY");
 
-        service.apply(event(MERCHANT, ParcelStatus.FAILED));
+        service.apply(ParcelStatusChanged.of(Instant.now(), PARCEL, "SD-7K3Q-9P2M", null, MERCHANT, UUID.randomUUID(),
+                ParcelStatus.OUT_FOR_DELIVERY, ParcelStatus.FAILED, null, "Shop closed"));
 
         assertThat(order.getStatus()).isEqualTo("FAILED");
+        assertThat(order.getFailureReason()).isEqualTo("Shop closed");
     }
 
     @Test

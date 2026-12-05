@@ -56,7 +56,7 @@ class MerchantDashboardControllerTest {
 
         MerchantOrderResponse order = new MerchantOrderResponse(
                 UUID.randomUUID(), UUID.randomUUID(), "SD-111222", "Kamal", "0712345678",
-                "Kelaniya", "CREATED", new BigDecimal("450.00"), "LKR", Instant.now()
+                "Kelaniya", "CREATED", new BigDecimal("450.00"), "LKR", Instant.now(), null, null
         );
 
         when(merchantOrderService.listOrdersForMerchant(eq(merchantId), any()))
@@ -83,7 +83,7 @@ class MerchantDashboardControllerTest {
 
         MerchantOrderResponse order = new MerchantOrderResponse(
                 orderId, UUID.randomUUID(), "SD-111222", "Kamal", "0712345678",
-                "Kelaniya", "CREATED", new BigDecimal("450.00"), "LKR", Instant.now()
+                "Kelaniya", "CREATED", new BigDecimal("450.00"), "LKR", Instant.now(), null, null
         );
 
         when(merchantOrderService.getOrderById(merchantId, orderId)).thenReturn(order);

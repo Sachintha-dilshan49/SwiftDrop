@@ -995,3 +995,4 @@ ol.pending-timeline { padding: 0; list-style: none; }
 .merchant-see-all { margin-top: 14px; }
 a.merchant-tracking { text-decoration: none; }
 a.merchant-tracking:hover { text-decoration: underline; }
+.merchant-failure { margin-top: 4px; font-size: 12px; }
